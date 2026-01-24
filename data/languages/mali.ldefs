@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<language_definitions>
+
+  <!--
+    ARM Mali GPU language variants.
+
+    The Mali shader ISA is proprietary across every generation. Public
+    knowledge of the encoding comes almost entirely from the Panfrost
+    (Mesa) and Panthor (Linux DRM) reverse-engineering projects. The
+    SLEIGH instruction tables for each variant below are scaffolds
+    (see data/languages/mali_*.slaspec) and emit only placeholder
+    unk_bundle constructors.
+
+    Endianness and word size are set to little-endian 64-bit to match
+    the host AArch64 context Mali ships in; the actual shader
+    instruction width is per-generation (Midgard ~128-bit bundles,
+    Bifrost ~128-bit clause tuples, Valhall flat 64/128-bit scalar
+    instructions) and should be confirmed and refined per slaspec as
+    encodings are recovered.
+  -->
+
+  <language processor="Mali"
+           endian="little"
+           size="64"
+           variant="Midgard"
+           version="0.1"
+           slafile="mali_midgard.sla"
+           processorspec="mali.pspec"
+           id="Mali:LE:64:Midgard">
+    <description>ARM Mali Midgard (Mali-T6xx/T7xx/T8xx) shader ISA</description>
+    <compiler name="default" spec="mali.cspec" id="default"/>
+  </language>
+
+  <language processor="Mali"
+           endian="little"
+           size="64"
+           variant="Bifrost"
+           version="0.1"
+           slafile="mali_bifrost.sla"
+           processorspec="mali.pspec"
+           id="Mali:LE:64:Bifrost">
+    <description>ARM Mali Bifrost (Mali-G31/G51/G52/G71/G72/G76) clause-based shader ISA</description>
+    <compiler name="default" spec="mali.cspec" id="default"/>
+  </language>
+
+  <language processor="Mali"
+           endian="little"
+           size="64"
+           variant="Valhall"
+           version="0.1"
+           slafile="mali_valhall.sla"
+           processorspec="mali.pspec"
+           id="Mali:LE:64:Valhall">
+    <description>ARM Mali Valhall (Mali-G57/G68/G77/G78/G610/G715) flat scalar shader ISA</description>
+    <compiler name="default" spec="mali.cspec" id="default"/>
+  </language>
+
+  <language processor="Mali"
+           endian="little"
+           size="64"
+           variant="Gen5"
+           version="0.1"
+           slafile="mali_gen5.sla"
+           processorspec="mali.pspec"
+           id="Mali:LE:64:Gen5">
+    <description>ARM Mali 5th Gen / Immortalis (G715/G720/G925) ARMv9-era GPU IP</description>
+    <compiler name="default" spec="mali.cspec" id="default"/>
+  </language>
+
+</language_definitions>

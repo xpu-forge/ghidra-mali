@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<processor_spec>
+
+  <programcounter register="pc"/>
+
+  <context_data>
+    <tracked_set space="global">
+      <set name="contextreg" val="0"/>
+    </tracked_set>
+  </context_data>
+
+  <register_data>
+    <!-- Scalar / control registers (TODO: confirm against Panfrost
+         compiler backends per generation). -->
+    <register name="pc"  group="Special"/>
+    <register name="lr"  group="Special"/>
+    <register name="sp"  group="Special"/>
+    <register name="sr"  group="Special"/>
+
+    <!-- Predicate / lane-mask registers. Bifrost has explicit lane
+         predicates; Valhall uses a flat scalar model with per-thread
+         predicates inside the warp. Names are placeholders. -->
+    <register name="p0"  group="Predicate"/>
+    <register name="p1"  group="Predicate"/>
+    <register name="p2"  group="Predicate"/>
+    <register name="p3"  group="Predicate"/>
+
+    <!-- Mali shader cores have a clause / bundle accumulator latch on
+         Bifrost (the "passthrough" / staging registers). Modeled here
+         as a couple of named scratch registers; refine per gen. -->
+    <register name="stg0" group="Staging"/>
+    <register name="stg1" group="Staging"/>
+  </register_data>
+
+</processor_spec>

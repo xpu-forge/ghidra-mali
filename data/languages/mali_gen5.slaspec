@@ -1,0 +1,23 @@
+# ============================================================================
+# ARM Mali 5th Gen / Immortalis (G715/G720/G925) — SLEIGH spec (skeleton)
+#
+# Status: PLACEHOLDER. Compiles to a runnable .sla but decodes nothing
+# meaningful yet. 5th-Gen / Immortalis appears to evolve Valhall (ray
+# tracing units, deferred vertex shading, ARMv9-era GPU IP) rather than
+# start fresh, but the ISA delta is not publicly documented.
+#
+# The Panthor Linux DRM driver covers the CSF (command stream frontend)
+# side of these parts; shader ISA changes — if any — will surface in
+# Panfrost's Valhall backend or in future ARM disclosures.
+# ============================================================================
+
+@include "mali_base.sinc"
+
+define token bundle32(32)
+    bundle_lo = (0,31)
+;
+
+:unk_bundle  bundle_lo  is bundle_lo {
+    MaliBundleStart();
+    MaliBundleEnd();
+}

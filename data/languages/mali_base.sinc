@@ -1,0 +1,123 @@
+# ============================================================================
+# ARM Mali GPU — Base Sleigh definitions (shared across Midgard/Bifrost/
+# Valhall/5th-Gen variants)
+#
+# Status: SKELETON. The Mali shader ISA is proprietary; this file defines
+# structural scaffolding (address spaces, register sets, predicate/lane
+# plumbing, clause/bundle hooks) so per-generation slaspecs have a common
+# foundation. All numeric constants below are PLACEHOLDERS to be confirmed
+# against Panfrost / Panthor source.
+#
+# Public reference points informing this scaffold:
+#   - Panfrost shader compilers under src/panfrost/{midgard,bifrost,valhall}
+#     in Mesa (https://gitlab.freedesktop.org/mesa/mesa).
+#   - Panthor Linux DRM kernel driver (Valhall / 5th-Gen CSF frontends).
+#   - Alyssa Rosenzweig's writeups on Bifrost and Valhall ISA.
+#
+# Per-generation overview (very approximate, refine in each slaspec):
+#   - Midgard: VLIW-ish per-bundle with add/multiply/load-store/texture pipes.
+#   - Bifrost: clause-organized; each clause holds several FMA+ADD tuples
+#     and a few message-passing instructions; staging registers latch
+#     intermediate results inside the clause.
+#   - Valhall: flat scalar warp ISA; clause structure removed; explicit
+#     wait counters / message slots; closer in spirit to AMD or Intel GPU
+#     ISAs than to its Bifrost predecessor.
+#   - Gen5 / Immortalis: appears to evolve Valhall (ray tracing units,
+#     deferred vertex shading); ISA details unconfirmed.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# Endianness / alignment
+# ----------------------------------------------------------------------------
+define endian=little;
+define alignment=4;
+
+# ----------------------------------------------------------------------------
+# Address spaces
+# ----------------------------------------------------------------------------
+# global     : code + general data view (used as default by Ghidra). Maps
+#              onto the AArch64 GPU page tables Mali shares with the host.
+# tile_local : per-tile / per-workgroup local memory (the "tile buffer"
+#              and shared/threadgroup memory exposed by GLSL/Vulkan).
+define space global     type=ram_space size=8 default;
+define space tile_local type=ram_space size=4;
+define space register   type=ram_space size=4;
+
+# ----------------------------------------------------------------------------
+# Scalar / control registers (placeholder names — real per-gen state TBD).
+# ----------------------------------------------------------------------------
+define register offset=0x0000 size=8 [
+    pc lr sp sr
+];
+
+# ----------------------------------------------------------------------------
+# Scalar GPRs R0..R63 (placeholder count — Mali's exposed register file
+# size varies significantly per generation; Valhall in particular has a
+# small named register file plus a much larger stack of staging slots).
+# ----------------------------------------------------------------------------
+define register offset=0x0040 size=4 [
+    r0  r1  r2  r3  r4  r5  r6  r7
+    r8  r9  r10 r11 r12 r13 r14 r15
+    r16 r17 r18 r19 r20 r21 r22 r23
+    r24 r25 r26 r27 r28 r29 r30 r31
+    r32 r33 r34 r35 r36 r37 r38 r39
+    r40 r41 r42 r43 r44 r45 r46 r47
+    r48 r49 r50 r51 r52 r53 r54 r55
+    r56 r57 r58 r59 r60 r61 r62 r63
+];
+
+# ----------------------------------------------------------------------------
+# Vector registers V0..V63 (placeholder width). Mali is not "vector" in
+# the AVX sense — operations are scalar-per-thread within a warp — but
+# many sources are wider than scalar (texture results, varyings, tile
+# buffer fetches). Modeled here as 16-byte regs for SLEIGH's benefit.
+# ----------------------------------------------------------------------------
+define register offset=0x0200 size=16 [
+    v0  v1  v2  v3  v4  v5  v6  v7
+    v8  v9  v10 v11 v12 v13 v14 v15
+    v16 v17 v18 v19 v20 v21 v22 v23
+    v24 v25 v26 v27 v28 v29 v30 v31
+    v32 v33 v34 v35 v36 v37 v38 v39
+    v40 v41 v42 v43 v44 v45 v46 v47
+    v48 v49 v50 v51 v52 v53 v54 v55
+    v56 v57 v58 v59 v60 v61 v62 v63
+];
+
+# ----------------------------------------------------------------------------
+# Predicate / lane-mask registers.
+# ----------------------------------------------------------------------------
+define register offset=0x0600 size=1 [
+    p0 p1 p2 p3 p4 p5 p6 p7
+];
+
+# ----------------------------------------------------------------------------
+# Staging registers (Bifrost intra-clause latches, Valhall message
+# scratch). Placeholder count.
+# ----------------------------------------------------------------------------
+define register offset=0x0700 size=4 [
+    stg0 stg1 stg2 stg3
+];
+
+# Context register for SLEIGH context tracking.
+define register offset=0x0800 size=4 contextreg;
+
+define context contextreg
+    phase=(0,0) noflow
+;
+
+# ----------------------------------------------------------------------------
+# Pcodeops representing semantics that cannot be modeled inline at this
+# scaffold stage. Per-generation slaspecs should refine these into real
+# constructors as Panfrost-derived encodings are recovered.
+# ----------------------------------------------------------------------------
+define pcodeop MaliBundleStart;     # start of a Midgard bundle / Bifrost clause
+define pcodeop MaliBundleEnd;       # end of a Midgard bundle / Bifrost clause
+define pcodeop MaliVecOp;           # generic vector / SIMD ALU op
+define pcodeop MaliTextureSample;   # texture unit message (sample/fetch/etc.)
+define pcodeop MaliBlend;           # blend / tile-buffer write
+define pcodeop MaliVarying;         # varying load/interpolation
+define pcodeop MaliAttribute;       # vertex attribute fetch
+define pcodeop MaliAtomic;          # atomic op against tile_local / global
+define pcodeop MaliBarrier;         # workgroup / subgroup barrier
+define pcodeop MaliMessage;         # generic message-passing slot (Valhall)
+define pcodeop MaliRayTrace;        # ray tracing unit op (5th Gen / Immortalis)

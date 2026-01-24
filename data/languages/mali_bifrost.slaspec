@@ -1,0 +1,25 @@
+# ============================================================================
+# ARM Mali Bifrost (Mali-G31/G51/G52/G71/G72/G76) — SLEIGH spec (skeleton)
+#
+# Status: PLACEHOLDER. Compiles to a runnable .sla but decodes nothing
+# meaningful yet. Real instruction tables must be derived from the
+# panfrost-bifrost compiler backend in Mesa
+# (src/panfrost/bifrost) and from Alyssa Rosenzweig's published ISA notes.
+#
+# Bifrost is clause-organized: shader code is grouped into clauses, each
+# clause holding several FMA + ADD tuples plus message-passing slots,
+# with staging registers latching intermediate results inside the clause.
+# This skeleton emits placeholder MaliBundleStart / MaliBundleEnd pcodeops
+# at each 32-bit slot until the real clause layout is recovered.
+# ============================================================================
+
+@include "mali_base.sinc"
+
+define token bundle32(32)
+    bundle_lo = (0,31)
+;
+
+:unk_bundle  bundle_lo  is bundle_lo {
+    MaliBundleStart();
+    MaliBundleEnd();
+}

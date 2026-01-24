@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<compiler_spec>
+
+  <data_organization>
+    <absolute_max_alignment value="0"/>
+    <machine_alignment value="4"/>
+    <default_alignment value="4"/>
+    <default_pointer_alignment value="8"/>
+    <pointer_size value="8"/>
+    <short_size value="2"/>
+    <integer_size value="4"/>
+    <long_size value="8"/>
+    <long_long_size value="8"/>
+    <float_size value="4"/>
+    <double_size value="8"/>
+  </data_organization>
+
+  <global>
+    <range space="global"/>
+    <range space="tile_local"/>
+  </global>
+
+  <stackpointer register="sp" space="global"/>
+
+  <!--
+    Mali shader programs are emitted by Panfrost / ARM's proprietary
+    compiler (no public ABI document). There is no C-style calling
+    convention for shader kernels; uniforms, varyings, and resource
+    descriptors arrive via fixed register/memory locations set up by
+    the command stream frontend (job manager on Midgard/Bifrost, CSF
+    on Valhall/Gen5). This default_proto is a placeholder so the
+    decompiler has something to bind to — refine once a clear
+    convention is recovered from Panfrost source.
+  -->
+  <default_proto>
+    <prototype name="__mali_shader" extrapop="0" stackshift="0">
+      <input>
+        <pentry minsize="1" maxsize="8"><register name="lr"/></pentry>
+      </input>
+      <output>
+        <pentry minsize="1" maxsize="8"><register name="lr"/></pentry>
+      </output>
+    </prototype>
+  </default_proto>
+
+</compiler_spec>
