@@ -1,0 +1,92 @@
+# ============================================================================
+# Mali ALU — scalar slot constructors (M1: Bifrost FMA-slot subset)
+#
+# STATUS: UNVALIDATED (M1). The Bifrost FMA slot is a ~32-bit subfield of a
+# 78-bit clause tuple in the real ISA. Real decoding requires per-bit
+# stripe unpacking across the clause quadwords (see Mesa
+# src/panfrost/bifrost/disassemble.c, `bi_disasm_fma`). For M1 we model
+# the FMA slot as if it were a standalone 32-bit instruction word: this
+# is correct enough to round-trip the mnemonics defined in
+# bi_opcodes.h.in but does NOT match the on-the-wire bit positions of
+# any shipping Bifrost shader. Use as an analysis aid only.
+#
+# Sources:
+#   - Mesa src/panfrost/bifrost/bi_opcodes.h.in   (opcode mnemonic table)
+#   - Mesa src/panfrost/bifrost/disassemble.c     (reference disasm)
+#   - Alyssa Rosenzweig, "The Bifrost shader architecture" (rosenzweig.io)
+#
+# Tokens used: `instr32` (defined in mali_base.sinc). Fields below carve
+# the 32-bit word into FMA-slot subfields. Bit positions are speculative
+# and marked UNVALIDATED.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# FMA-slot subfield extraction (UNVALIDATED bit layout)
+#
+#   alu_op    = (24,31)  primary opcode group
+#   alu_sub   = (20,23)  sub-opcode / mod
+#   alu_rd    = (14,19)  destination register index (0..63)
+#   alu_rs    = ( 8,13)  source 0 register index
+#   alu_rt    = ( 2, 7)  source 1 register index
+#   alu_imm26 = ( 0,25)  26-bit branch immediate (flow slot reuses this)
+# ----------------------------------------------------------------------------
+define token instr32_alu(32)
+    alu_op    = (24,31)
+    alu_sub   = (20,23)
+    alu_rd    = (14,19)
+    alu_rs    = ( 8,13)
+    alu_rt    = ( 2, 7)
+    alu_imm26 = ( 0,25) signed
+;
+
+attach variables [ alu_rd alu_rs alu_rt ] [
+    r0  r1  r2  r3  r4  r5  r6  r7
+    r8  r9  r10 r11 r12 r13 r14 r15
+    r16 r17 r18 r19 r20 r21 r22 r23
+    r24 r25 r26 r27 r28 r29 r30 r31
+    r32 r33 r34 r35 r36 r37 r38 r39
+    r40 r41 r42 r43 r44 r45 r46 r47
+    r48 r49 r50 r51 r52 r53 r54 r55
+    r56 r57 r58 r59 r60 r61 r62 r63
+];
+
+# ----------------------------------------------------------------------------
+# FMA-slot constructors (M1 — UNVALIDATED bit layout, real mnemonics).
+#
+# Opcode group `alu_op` (high byte) values are placeholders chosen to be
+# disjoint from the BRANCH group used in mali_flow.sinc so a single
+# 32-bit token can host both ALU and flow ops without ambiguity. The
+# mnemonics themselves come from Mesa bi_opcodes.h.in.
+# ----------------------------------------------------------------------------
+
+# 0x00 = NOP (also the all-zero bit pattern; Mesa's bi_opcodes uses
+# BI_OPCODE_NOP for this).
+:NOP is alu_op=0x00 & alu_sub=0x0 & alu_rd=0 & alu_rs=0 & alu_rt=0 & alu_imm26=0 {
+}
+
+# 0x10 = MOV.i32   Rd, Rs    (Bifrost BI_OPCODE_MOV_I32)
+:MOV.i32 alu_rd, alu_rs is alu_op=0x10 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+# 0x11 = IMOV.i32  Rd, Rs    (alias / identity move; same semantics as MOV
+# for the M1 model — separated so the listing reflects Mesa's distinct
+# mnemonic IMOV_I32 used for type-erasing moves).
+:IMOV.i32 alu_rd, alu_rs is alu_op=0x11 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+# 0x20 = ADD.i32   Rd, Rs, Rt   (BI_OPCODE_IADD_I32)
+:ADD.i32 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs + alu_rt;
+}
+
+# 0x21 = SUB.i32   Rd, Rs, Rt   (BI_OPCODE_ISUB_I32)
+:SUB.i32 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs - alu_rt;
+}
+
+# 0x22 = MUL.i32   Rd, Rs, Rt   (BI_OPCODE_IMUL_I32)
+:MUL.i32 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs * alu_rt;
+}

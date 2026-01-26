@@ -1,26 +1,20 @@
 # ============================================================================
-# ARM Mali Midgard (Mali-T6xx/T7xx/T8xx) — SLEIGH specification (skeleton)
+# ARM Mali Midgard (Mali-T6xx/T7xx/T8xx) — SLEIGH specification
 #
-# Status: PLACEHOLDER. Compiles to a runnable .sla but decodes nothing
-# meaningful yet. Real instruction tables must be derived from the
-# panfrost-midgard compiler backend in Mesa
-# (src/panfrost/midgard) and from captured shader binaries.
+# Status: SKELETON. Midgard organizes work into ~128-bit "bundles"
+# containing a mix of add / multiply / load-store / texture / branch
+# sub-instructions. The Panfrost-Midgard compiler backend
+# (Mesa src/panfrost/midgard) is the primary public reference. M1
+# leaves the Midgard slaspec at the placeholder `unk_bundle` level.
 #
-# Midgard organizes work into ~128-bit "bundles" containing a mix of
-# add / multiply / load-store / texture / branch sub-instructions.
-# This skeleton just consumes 32 bits at a time and emits a placeholder
-# bundle pcodeop pair.
+# Includes:
+#   mali_base.sinc    — address spaces, registers, pcodeops, instr32 token
+#   mali_memory.sinc  — placeholder
+#   mali_vector.sinc  — placeholder
+#   mali_misc.sinc    — unk_bundle catch-all
 # ============================================================================
 
 @include "mali_base.sinc"
-
-# Placeholder bundle token. Real Midgard bundles are ~128 bits with
-# multiple per-pipe slots — refine when the encoding is filled in.
-define token bundle32(32)
-    bundle_lo = (0,31)
-;
-
-:unk_bundle  bundle_lo  is bundle_lo {
-    MaliBundleStart();
-    MaliBundleEnd();
-}
+@include "mali_memory.sinc"
+@include "mali_vector.sinc"
+@include "mali_misc.sinc"

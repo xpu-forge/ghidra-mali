@@ -3,22 +3,24 @@
 A Ghidra processor module for disassembling ARM Mali GPU shader binaries
 (Midgard, Bifrost, Valhall, and 5th-Gen / Immortalis).
 
-**Status: scaffold.** The Mali ISA is proprietary across every shipping
-generation. Public knowledge comes almost entirely from the
-**Panfrost** and **Panthor** reverse-engineering projects (Mesa /
-Linux DRM) and writeups by Alyssa Rosenzweig and the rest of the
-Panfrost team. This repository sets up the language module structure
-(`.ldefs` / `.pspec` / `.cspec` / per-generation `.slaspec` skeletons)
-and build pipeline so instruction tables can be filled in incrementally
-as encodings are confirmed against Panfrost/Panthor sources. It does not
-yet produce useful disassembly.
+**Status: M1 (Bifrost scalar slot, UNVALIDATED).** The Mali ISA is
+proprietary across every shipping generation. Public knowledge comes
+almost entirely from the **Panfrost** and **Panthor** reverse-engineering
+projects (Mesa / Linux DRM) and writeups by Alyssa Rosenzweig and the
+rest of the Panfrost team. This repository sets up the language module
+structure and ships a small, deliberately *UNVALIDATED* M1 Bifrost
+constructor set (`NOP`, `MOV.i32`, `IMOV.i32`, `ADD.i32`, `SUB.i32`,
+`MUL.i32`, `BRANCH.uncond`, `BRANCH.zero`, `BRANCH.nzero`) whose
+mnemonics come from Mesa's `bi_opcodes.h.in` but whose bit layout is
+speculative — see `docs/ENCODING.md`. Real bit layouts will land in M2
+as the bit-stripe tuple decoder gets wired up.
 
-| Generation | Example products                          | Variant ID            | Status   |
-|------------|-------------------------------------------|-----------------------|----------|
-| Midgard    | Mali-T6xx/T7xx/T8xx                       | `Mali:LE:64:Midgard`  | Skeleton |
-| Bifrost    | Mali-G31/G51/G52/G71/G72/G76              | `Mali:LE:64:Bifrost`  | Skeleton |
-| Valhall    | Mali-G57/G68/G77/G78/G610/G715            | `Mali:LE:64:Valhall`  | Skeleton |
-| 5th Gen    | Immortalis-G715/G720/G925 (ARMv9 GPU IP)  | `Mali:LE:64:Gen5`     | Skeleton |
+| Generation | Example products                          | Variant ID            | Status                  |
+|------------|-------------------------------------------|-----------------------|-------------------------|
+| Midgard    | Mali-T6xx/T7xx/T8xx                       | `Mali:LE:64:Midgard`  | Skeleton                |
+| Bifrost    | Mali-G31/G51/G52/G71/G72/G76              | `Mali:LE:64:Bifrost`  | M1 UNVALIDATED          |
+| Valhall    | Mali-G57/G68/G77/G78/G610/G715            | `Mali:LE:64:Valhall`  | Skeleton (M3 target)    |
+| 5th Gen    | Immortalis-G715/G720/G925 (ARMv9 GPU IP)  | `Mali:LE:64:Gen5`     | Skeleton (M5 stretch)   |
 
 Utgard-era parts (Mali-200/300/400/450) are out of scope — they are a
 different architectural family and are covered by the **lima** driver
@@ -34,16 +36,23 @@ ghidra-mali/
 │   ├── mali.pspec               # processor spec
 │   ├── mali.cspec               # compiler spec (placeholder ABI)
 │   ├── mali_base.sinc           # shared address spaces, registers, pcodeops
-│   ├── mali_midgard.slaspec     # per-gen entry points (currently stubs)
+│   ├── mali_alu.sinc            # FMA-slot scalar ALU constructors (M1)
+│   ├── mali_flow.sinc           # ADD-slot BRANCH constructors  (M1)
+│   ├── mali_memory.sinc         # placeholder
+│   ├── mali_vector.sinc         # placeholder
+│   ├── mali_misc.sinc           # unk_bundle catch-all
+│   ├── mali_clause.sinc         # Bifrost clause structure (doc only in M1)
+│   ├── mali_midgard.slaspec     # per-gen entry points
 │   ├── mali_bifrost.slaspec
 │   ├── mali_valhall.slaspec
 │   └── mali_gen5.slaspec
 ├── src/main/java/mali/
 │   ├── MaliAnalyzer.java        # post-disassembly analyzer (skeleton)
 │   └── MaliLoader.java          # binary loader (placeholder — raw import)
-├── docs/                        # research notes, encoding tables (TBD)
-├── scripts/                     # helper scripts (TBD)
-├── tests/                       # SLEIGH compile tests (TBD)
+├── docs/                        # ENCODING.md, opcodes.csv, RISK_ASSESSMENT.md, ...
+├── scripts/                     # DumpUnknown.java, decode_coverage.py, ...
+├── tests/                       # pytest + SLEIGH compile tests
+├── PLAN.md                      # M1->M5 milestone roadmap
 └── build.gradle, ghidra.gradle, settings.gradle, extension.properties
 ```
 
@@ -105,8 +114,24 @@ This produces `dist/ghidra_<version>_ghidra-mali.zip`. Install via
 $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
 ```
 
-The current skeletons compile to a valid `.sla` but only emit
-`unk_bundle` placeholder constructors.
+The current Bifrost spec emits the M1 UNVALIDATED constructor set plus
+`unk_bundle` for anything unmatched; Midgard, Valhall, and Gen5 emit
+only `unk_bundle` placeholders.
+
+### Iteration playbook
+
+```
+1. Find unknown bytes: run the reference disassembler on the same bytes
+   (Mesa `bifrost_disasm` for Bifrost; `pandecode` / `panwrap` for
+   shader-binary extraction).
+2. Match encoding from docs/opcodes.csv and docs/ENCODING.md.
+3. Add a constructor to the appropriate topic .sinc file.
+4. Update docs/opcodes.csv (and demote the source key away from
+   UNVALIDATED- once bit layout is confirmed).
+5. Recompile: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
+6. Run DumpUnknown.java headless to confirm the UNKNOWN count dropped.
+7. Add the binary to tests/corpus/ for regression.
+```
 
 ## How to contribute a generation
 

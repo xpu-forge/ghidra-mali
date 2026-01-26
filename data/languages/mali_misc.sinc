@@ -1,0 +1,17 @@
+# ============================================================================
+# Mali misc / catch-all (M1)
+#
+# STATUS: holds the legacy `unk_bundle` constructor used by the placeholder
+# decoders for variants where M1 mnemonics don't yet cover anything
+# observable. The constructor is intentionally lowest-priority: it
+# matches any 32-bit instruction word that no other topic file claimed.
+#
+# Per-gen slaspecs that @include mali_alu.sinc / mali_flow.sinc will
+# normally prefer the specific mnemonics; this catch-all only triggers
+# when none of those match.
+# ============================================================================
+
+:unk_bundle inst_word is inst_word {
+    MaliBundleStart();
+    MaliBundleEnd();
+}

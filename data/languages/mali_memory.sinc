@@ -1,0 +1,17 @@
+# ============================================================================
+# Mali memory ops (M1 placeholder)
+#
+# STATUS: PLACEHOLDER. Bifrost memory traffic happens through message-passing
+# slots routed to the LD/ST units (LOAD, STORE, ATTRIBUTE, VARYING,
+# TEXTURE_SAMPLE, BLEND ...). These are not handled by M1.
+#
+# Future M2 work:
+#   - LOAD.i32   Rd, [Rs + imm]   (texture/uniform fetch)
+#   - STORE.i32  [Rd + imm], Rs   (tile-buffer / global store)
+#   - VARYING.load Rd, varying-slot
+#   - ATTR.load  Rd, attr-slot
+# Source: Mesa src/panfrost/bifrost/bi_opcodes.h.in (BI_OPCODE_LOAD_*).
+# ============================================================================
+
+# (No constructors yet — left empty so per-gen slaspecs can @include the
+# topic file unconditionally without affecting the decode table.)

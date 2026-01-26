@@ -1,0 +1,53 @@
+# ============================================================================
+# Mali control-flow (M1: Bifrost ADD-slot BRANCH subset)
+#
+# STATUS: UNVALIDATED (M1). Real Bifrost branches live in the ADD-slot of a
+# clause tuple and reference a clause-relative offset, with the actual
+# control-flow effect taken at the clause-header level (the FLOW_CONTROL
+# field of the clause header — see mali_clause.sinc and Mesa
+# disassemble.c `bi_flow_control_name`). For M1 we expose BRANCH as if
+# it were a standalone 32-bit instruction with a 26-bit signed
+# immediate; that is correct for analysis purposes (so Ghidra builds
+# control-flow graphs) but the underlying bit packing does not match
+# any shipping Bifrost shader.
+#
+# Sources:
+#   - Mesa src/panfrost/bifrost/bi_opcodes.h.in
+#   - Mesa src/panfrost/bifrost/disassemble.c   (`bi_flow_control_name`)
+#
+# Reuses the `instr32_alu` token defined in mali_alu.sinc; the
+# `alu_imm26` field is interpreted as a signed 26-bit byte offset (i.e.
+# the branch target is `inst_next + (alu_imm26 << 2)` to keep alignment
+# with 32-bit instruction words).
+# ============================================================================
+
+# Branch-target computation: 26-bit signed immediate, shifted left by 2 to
+# match instruction alignment, added to the next-PC. (Speculative — real
+# Bifrost branches encode a clause-index offset, not a byte offset.)
+target_imm26: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
+    export *:8 rel;
+}
+
+# ----------------------------------------------------------------------------
+# BRANCH.uncond  target
+#   Unconditional branch (placeholder opcode group 0x80).
+# ----------------------------------------------------------------------------
+:BRANCH.uncond target_imm26 is alu_op=0x80 & alu_sub=0x0 & target_imm26 {
+    goto target_imm26;
+}
+
+# ----------------------------------------------------------------------------
+# BRANCH.zero  Rs, target
+#   Branch if Rs == 0 (Bifrost BI_OPCODE_BRANCHZ).
+# ----------------------------------------------------------------------------
+:BRANCH.zero alu_rs, target_imm26 is alu_op=0x81 & alu_sub=0x0 & alu_rs & target_imm26 {
+    if (alu_rs == 0) goto target_imm26;
+}
+
+# ----------------------------------------------------------------------------
+# BRANCH.nzero  Rs, target
+#   Branch if Rs != 0.
+# ----------------------------------------------------------------------------
+:BRANCH.nzero alu_rs, target_imm26 is alu_op=0x82 & alu_sub=0x0 & alu_rs & target_imm26 {
+    if (alu_rs != 0) goto target_imm26;
+}

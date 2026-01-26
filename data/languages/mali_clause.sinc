@@ -1,0 +1,53 @@
+# ============================================================================
+# Mali Bifrost clause structure (M1 — documentation + pcodeops only)
+#
+# Reference: Mesa src/panfrost/bifrost/disassemble.c (`disassemble_bifrost`)
+# and Alyssa Rosenzweig's "The Bifrost shader architecture" notes
+# (rosenzweig.io).
+#
+# Bifrost shader code is organized into 128-byte clauses (8 quadwords of
+# 16 bytes each = 8 x 128 bits). One clause layout (from disassemble.c):
+#
+#   [QW0]   clause header (64-bit; 32 bits of header + 32 bits of fields)
+#   [QW1..QWn] instruction tuples (each 78-bit tuple is split across the
+#              clause words; the disassembler reads them as 60-bit `M`,
+#              60-bit `E`, etc. quadword-aligned slots)
+#   [QWn+1..QW7] constants (FAU constants, 32-bit each)
+#
+# A "tuple" inside a clause contains:
+#   - one FMA-slot operation (the "main" 32-bit slot per tuple)
+#   - one ADD-slot operation (a 24-bit / message-passing slot)
+#   - possibly a constant reference (FAU = "Fast Access Uniform")
+#
+# The number of instruction quadwords vs constant quadwords is encoded
+# in the clause header (`instruction_count`, `constant_count` in Mesa).
+#
+# Clause-header flow_control field (bi_flow_control_name in Mesa):
+#   0 = nbtb  (no branch, terminate buffer)
+#   1 = end   (program end)
+#   2 = wait  (wait then end)
+#   ... rest TODO ...
+#
+# ----------------------------------------------------------------------------
+# M1 scope decision:
+#
+# Modeling the real clause header as a SLEIGH constructor requires a
+# 64-bit token whose constructor matches at clause-aligned addresses
+# only — and which does NOT shadow the 32-bit FMA/ADD slot decoders
+# used by mali_alu.sinc / mali_flow.sinc. SLEIGH does not have a
+# clean way to alternate tokens by address modulo within one slaspec,
+# so M1 leaves clause-header decoding to the post-disassembly analyzer
+# (src/main/java/mali/MaliAnalyzer.java) which can recognise clause
+# boundaries by the 128-byte alignment and emit comments.
+#
+# The pcodeops below are defined in mali_base.sinc:
+#   MaliBundleStart   — emitted at clause start (or per-tuple in M1)
+#   MaliBundleEnd     — emitted at clause end
+#   MaliClauseHeader  — analyzer hook for decoded header fields
+#
+# M2 work: introduce a context bit that flips between "clause header"
+# and "tuple word" decode states, and add a real bit-stripe unpacking
+# stage for the 78-bit tuple format.
+# ============================================================================
+
+# (No constructors here in M1 — see notes above.)

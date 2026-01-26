@@ -1,0 +1,17 @@
+# ============================================================================
+# Mali vector / SIMD-component ops (M1 placeholder)
+#
+# STATUS: PLACEHOLDER. Mali is fundamentally scalar-per-thread within a
+# warp (4 threads on Bifrost; 16 on Valhall), but it does have
+# multi-component "vector" operations for varying interpolation, texture
+# results, tile-buffer reads, and blend pipeline ops. Those will land
+# in M2+. For M1 we expose the `MaliVecOp` pcodeop in mali_base.sinc as
+# a placeholder so analyzers can flag wide ALU traffic.
+#
+# Future M2 work:
+#   - VEC2 / VEC4 packed-component constructors
+#   - VARYING.interp Rd, varying-id, mode
+#   - TEX.sample  Vd, sampler-id, Vs0, Vs1
+# ============================================================================
+
+# (No constructors yet.)

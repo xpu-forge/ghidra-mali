@@ -2,24 +2,74 @@
 
 ## Prerequisites
 
-- Ghidra 12.0.4+ unpacked locally; set `GHIDRA_INSTALL_DIR` before building.
+- Ghidra 12.0.4+ unpacked locally; set `GHIDRA_INSTALL_DIR` before
+  building or running `sleigh`.
 - JDK 21 (Temurin recommended).
 - Gradle 8.5+ (Ghidra's `buildExtension.gradle` brings its own toolchain
   configuration, but a top-level Gradle install is convenient).
 - Python 3.12+ for scripts/tests.
 
-## Layout reminders
+## Layout
 
-The Sleigh module follows Ghidra's standard `Ghidra/Processors/<Name>/`
-convention, flattened into this repo's `data/languages/`. Per-generation
-slaspecs `@include` the shared `mali_base.sinc`.
+The Sleigh module lives in `data/languages/` and is split into a base
+file plus topic files, with each per-generation slaspec `@include`-ing
+the right set:
 
-When adding a new generation:
+```
+data/languages/
+  mali.ldefs                 # variant registry
+  mali.pspec                 # processor spec
+  mali.cspec                 # compiler spec
+  mali_base.sinc             # shared: address spaces, registers, pcodeops, instr32 token
+  mali_alu.sinc              # FMA-slot scalar ALU constructors (M1 Bifrost)
+  mali_flow.sinc             # ADD-slot BRANCH constructors  (M1 Bifrost)
+  mali_memory.sinc           # placeholder for M2 LOAD/STORE
+  mali_vector.sinc           # placeholder for M2 vector / SIMD
+  mali_misc.sinc             # unk_bundle catch-all
+  mali_clause.sinc           # Bifrost clause structure (doc + pcodeops only in M1)
+  mali_midgard.slaspec       # @include base + memory/vector/misc
+  mali_bifrost.slaspec       # @include base + clause + alu + flow + memory + vector + misc
+  mali_valhall.slaspec       # @include base + memory/vector/misc (M3 target)
+  mali_gen5.slaspec          # @include base + memory/vector/misc (M5 stretch)
+```
 
-1. Add a `<language>` entry to `data/languages/mali.ldefs`.
-2. Add a new `mali_<gen>.slaspec` that `@include`s `mali_base.sinc`.
-3. Re-run `sleigh -a data/languages` to confirm the spec compiles.
-4. Update `README.md` table and `MaliAnalyzer.canAnalyze` if needed.
+## Canonical iteration playbook
+
+```
+1. Find unknown bytes: run the reference disassembler on the same bytes
+   (Mesa `bifrost_disasm` for Bifrost; `pandecode` / `panwrap` for
+   shader-binary extraction).
+2. Match encoding from docs/opcodes.csv and docs/ENCODING.md.
+3. Add constructor to the appropriate topic .sinc file.
+4. Update docs/opcodes.csv with the new entry (and bump its source
+   citation key away from UNVALIDATED- once bit layout is confirmed).
+5. Recompile: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
+6. Run DumpUnknown.java headless to confirm the UNKNOWN count dropped.
+7. Add the binary to tests/corpus/ for regression.
+```
+
+`$GHIDRA_INSTALL_DIR=/path/to/ghidra_12.0.4_PUBLIC`
+
+## Building the Mesa reference disassembler (documentation only)
+
+ghidra-mali does not bundle or build Mesa. To use `bifrost_disasm` as
+an oracle locally, follow Mesa's standard build instructions:
+
+```bash
+git clone https://gitlab.freedesktop.org/mesa/mesa.git
+cd mesa
+# Mesa needs Meson, Python 3, and a handful of system packages
+# (libdrm, etc.). Full prerequisites are listed at
+# https://docs.mesa3d.org/install.html — skip the parts that pull in
+# the GL stack if you only want bifrost_disasm.
+meson setup build -Dgallium-drivers=panfrost -Dvulkan-drivers=panfrost \
+  -Dtools=panfrost
+ninja -C build
+# bifrost_disasm ends up at build/src/panfrost/bifrost/bifrost_disasm
+```
+
+This is documented here only — it is not invoked by CI and there is no
+in-repo wrapper for it.
 
 ## Common Gradle tasks
 
@@ -32,8 +82,8 @@ gradle test                 # JUnit tests (none yet)
 ## SLEIGH iteration loop
 
 ```bash
-# Compile in place to see syntax errors quickly:
-$GHIDRA_INSTALL_DIR/support/sleigh data/languages/mali_valhall.slaspec
+# Compile a single variant in place to see syntax errors quickly:
+$GHIDRA_INSTALL_DIR/support/sleigh data/languages/mali_bifrost.slaspec
 
 # Compile all variants:
 $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
@@ -53,8 +103,8 @@ will not converge cleanly:
 2. **Bifrost** — clause-organized. Each clause holds several FMA+ADD
    tuples plus message slots; staging registers latch results inside
    the clause. SLEIGH's one-mnemonic-per-address model fights this;
-   options are bundle-as-instruction (per tuple) plus
-   `MaliBundleStart` / `MaliBundleEnd` pcodeops at clause boundaries.
+   M1 cheats by treating each 32-bit slot as a standalone instruction
+   and leaving clause headers to the analyzer.
 3. **Valhall** — flat scalar warp ISA. ARM dropped clauses; explicit
    wait counters and message slots replace the inline message-passing
    of Bifrost. Closest in spirit to AMD GFX or Intel Gen ISAs.
@@ -69,11 +119,12 @@ Useful artifacts to mine:
 
 - **Mesa Panfrost source** — `src/panfrost/midgard`, `src/panfrost/bifrost`,
   `src/panfrost/valhall` in <https://gitlab.freedesktop.org/mesa/mesa>.
-  The compiler backends are the most direct ISA reference available.
+  The compiler backends and `disassemble.c` files are the most direct
+  ISA reference available.
 - **Panthor kernel driver** (Linux DRM) — describes the CSF command
   stream frontend used by Valhall and 5th-Gen parts.
 - **Alyssa Rosenzweig's blog posts** on Panfrost Bifrost and Valhall
-  reverse engineering.
+  reverse engineering (<https://rosenzweig.io/>).
 - Captured shader binaries from GLES / Vulkan submissions via Panfrost
   tooling (`pandecode`, `panwrap`, etc.).
 - ARM public product briefs for warp width, supported FP formats,

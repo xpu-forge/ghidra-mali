@@ -1,23 +1,22 @@
 # ============================================================================
-# ARM Mali 5th Gen / Immortalis (G715/G720/G925) — SLEIGH spec (skeleton)
+# ARM Mali 5th Gen / Immortalis (G715/G720/G925) — SLEIGH spec
 #
-# Status: PLACEHOLDER. Compiles to a runnable .sla but decodes nothing
-# meaningful yet. 5th-Gen / Immortalis appears to evolve Valhall (ray
+# Status: SKELETON. 5th-Gen / Immortalis appears to evolve Valhall (ray
 # tracing units, deferred vertex shading, ARMv9-era GPU IP) rather than
-# start fresh, but the ISA delta is not publicly documented.
+# start fresh, but the ISA delta is not publicly documented. The Panthor
+# Linux DRM driver covers the CSF (command stream frontend) side; shader
+# ISA changes — if any — will surface in Panfrost's Valhall backend or
+# in future ARM disclosures. M1 leaves Gen5 at the placeholder
+# `unk_bundle` level.
 #
-# The Panthor Linux DRM driver covers the CSF (command stream frontend)
-# side of these parts; shader ISA changes — if any — will surface in
-# Panfrost's Valhall backend or in future ARM disclosures.
+# Includes:
+#   mali_base.sinc    — address spaces, registers, pcodeops, instr32 token
+#   mali_memory.sinc  — placeholder
+#   mali_vector.sinc  — placeholder
+#   mali_misc.sinc    — unk_bundle catch-all
 # ============================================================================
 
 @include "mali_base.sinc"
-
-define token bundle32(32)
-    bundle_lo = (0,31)
-;
-
-:unk_bundle  bundle_lo  is bundle_lo {
-    MaliBundleStart();
-    MaliBundleEnd();
-}
+@include "mali_memory.sinc"
+@include "mali_vector.sinc"
+@include "mali_misc.sinc"

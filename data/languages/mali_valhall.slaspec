@@ -1,26 +1,22 @@
 # ============================================================================
-# ARM Mali Valhall (Mali-G57/G68/G77/G78/G610/G715) — SLEIGH spec (skeleton)
+# ARM Mali Valhall (Mali-G57/G68/G77/G78/G610/G715) — SLEIGH spec
 #
-# Status: PLACEHOLDER. Compiles to a runnable .sla but decodes nothing
-# meaningful yet. Real instruction tables must be derived from the
-# panfrost-valhall compiler backend in Mesa
-# (src/panfrost/valhall), which is the current focus of Panfrost work.
+# Status: SKELETON. Valhall is the largest architectural break in Mali's
+# history: ARM dropped the clause structure used by Bifrost in favor of
+# a flat scalar warp ISA with explicit wait counters and message slots,
+# closer in spirit to AMD or Intel GPU ISAs. Instruction width is fixed
+# (~64 / 128 bits). M1 leaves Valhall at the placeholder `unk_bundle`
+# level; the Mesa src/panfrost/valhall backend (va_opcodes.in) is the
+# primary public reference for M2 work.
 #
-# Valhall is the largest architectural break in Mali's history: ARM
-# dropped the clause structure used by Bifrost in favor of a flat
-# scalar warp ISA with explicit wait counters and message slots,
-# closer in spirit to AMD or Intel GPU ISAs. Instruction width is
-# fixed (~64 / 128 bits), and there is no longer an outer "clause"
-# packaging instructions together.
+# Includes:
+#   mali_base.sinc    — address spaces, registers, pcodeops, instr32 token
+#   mali_memory.sinc  — placeholder
+#   mali_vector.sinc  — placeholder
+#   mali_misc.sinc    — unk_bundle catch-all
 # ============================================================================
 
 @include "mali_base.sinc"
-
-define token bundle32(32)
-    bundle_lo = (0,31)
-;
-
-:unk_bundle  bundle_lo  is bundle_lo {
-    MaliBundleStart();
-    MaliBundleEnd();
-}
+@include "mali_memory.sinc"
+@include "mali_vector.sinc"
+@include "mali_misc.sinc"

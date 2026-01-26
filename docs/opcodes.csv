@@ -1,0 +1,10 @@
+opcode_hex,opcode_dec,mnemonic,category,operands,description,source
+0x00,0,NOP,misc,none,No operation (FMA-slot NOP),UNVALIDATED-MesaBifrost-bi_opcodes.h.in
+0x10,16,MOV.i32,alu,"Rd, Rs",Integer move (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_MOV_I32
+0x11,17,IMOV.i32,alu,"Rd, Rs",Integer identity move (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IMOV_I32
+0x20,32,ADD.i32,alu,"Rd, Rs, Rt",32-bit integer add (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IADD_I32
+0x21,33,SUB.i32,alu,"Rd, Rs, Rt",32-bit integer subtract (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_ISUB_I32
+0x22,34,MUL.i32,alu,"Rd, Rs, Rt",32-bit integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IMUL_I32
+0x80,128,BRANCH.uncond,flow,target,Unconditional branch (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCH
+0x81,129,BRANCH.zero,flow,"Rs, target",Branch if zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHZ
+0x82,130,BRANCH.nzero,flow,"Rs, target",Branch if non-zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHNZ

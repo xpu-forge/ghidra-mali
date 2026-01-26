@@ -1,42 +1,53 @@
 # ============================================================================
-# ARM Mali GPU — Base Sleigh definitions (shared across Midgard/Bifrost/
-# Valhall/5th-Gen variants)
+# ARM Mali GPU — Base SLEIGH definitions
 #
-# Status: SKELETON. The Mali shader ISA is proprietary; this file defines
-# structural scaffolding (address spaces, register sets, predicate/lane
-# plumbing, clause/bundle hooks) so per-generation slaspecs have a common
-# foundation. All numeric constants below are PLACEHOLDERS to be confirmed
-# against Panfrost / Panthor source.
+# Shared across Midgard / Bifrost / Valhall / 5th-Gen variants. Per-generation
+# slaspecs `@include` this file plus topic-specific files (mali_alu.sinc,
+# mali_memory.sinc, mali_flow.sinc, mali_clause.sinc, mali_vector.sinc,
+# mali_misc.sinc), and may add their own generation-specific .sinc.
 #
-# Public reference points informing this scaffold:
-#   - Panfrost shader compilers under src/panfrost/{midgard,bifrost,valhall}
-#     in Mesa (https://gitlab.freedesktop.org/mesa/mesa).
-#   - Panthor Linux DRM kernel driver (Valhall / 5th-Gen CSF frontends).
-#   - Alyssa Rosenzweig's writeups on Bifrost and Valhall ISA.
+# Status: SCAFFOLD + M1 (Bifrost clause + scalar slot subset). The ARM Mali
+# shader ISA is proprietary across every shipping generation; public
+# knowledge comes from the Panfrost / Panthor reverse-engineering effort
+# (Mesa + Linux DRM). Anything in here whose source is not traceable to
+# Mesa `src/panfrost/*` should be assumed PLACEHOLDER / TODO.
 #
-# Per-generation overview (very approximate, refine in each slaspec):
-#   - Midgard: VLIW-ish per-bundle with add/multiply/load-store/texture pipes.
-#   - Bifrost: clause-organized; each clause holds several FMA+ADD tuples
-#     and a few message-passing instructions; staging registers latch
-#     intermediate results inside the clause.
-#   - Valhall: flat scalar warp ISA; clause structure removed; explicit
-#     wait counters / message slots; closer in spirit to AMD or Intel GPU
-#     ISAs than to its Bifrost predecessor.
-#   - Gen5 / Immortalis: appears to evolve Valhall (ray tracing units,
-#     deferred vertex shading); ISA details unconfirmed.
+# Primary references:
+#   - Mesa source: https://gitlab.freedesktop.org/mesa/mesa
+#     - src/panfrost/midgard/      (Midgard backend + disassembler)
+#     - src/panfrost/bifrost/      (Bifrost backend; bi_opcodes.h.in is
+#                                   the opcode table; disassemble.c the
+#                                   reference disassembler)
+#     - src/panfrost/valhall/      (Valhall backend; va_opcodes.in)
+#   - Alyssa Rosenzweig's writeups (rosenzweig.io/blog).
+#   - Panfrost wiki: https://docs.mesa3d.org/drivers/panfrost.html
+#
+# Per-generation overview:
+#   - Midgard  : ~128-bit VLIW-ish bundles (add/mul/ld-st/tex pipes/branch).
+#   - Bifrost  : clause-organized; 128-byte clauses = header + 6-7 FMA/ADD
+#                tuples + constant words; staging registers latch
+#                intermediate results inside the clause.
+#   - Valhall  : flat scalar warp ISA; clause structure removed; explicit
+#                wait counters / message slots; closer to AMD/Intel GPU.
+#   - Gen5     : evolves Valhall (ray tracing, deferred vertex shading).
 # ============================================================================
 
 # ----------------------------------------------------------------------------
 # Endianness / alignment
 # ----------------------------------------------------------------------------
+# Mali GPUs run alongside AArch64 hosts; shader memory is little-endian.
+# Bifrost clauses are 128-byte aligned; individual tuples are 8 bytes
+# (one quadword pair) on the wire. Valhall instructions are 64 / 128 bits.
+# We pick 4-byte alignment so token-level addressing matches what the
+# slaspecs decode (32-bit and 64-bit tokens).
 define endian=little;
 define alignment=4;
 
 # ----------------------------------------------------------------------------
 # Address spaces
 # ----------------------------------------------------------------------------
-# global     : code + general data view (used as default by Ghidra). Maps
-#              onto the AArch64 GPU page tables Mali shares with the host.
+# global     : code + general data view (default; mirrors AArch64 GPU page
+#              tables Mali shares with the host).
 # tile_local : per-tile / per-workgroup local memory (the "tile buffer"
 #              and shared/threadgroup memory exposed by GLSL/Vulkan).
 define space global     type=ram_space size=8 default;
@@ -44,16 +55,17 @@ define space tile_local type=ram_space size=4;
 define space register   type=ram_space size=4;
 
 # ----------------------------------------------------------------------------
-# Scalar / control registers (placeholder names — real per-gen state TBD).
+# Scalar / control registers (placeholder names — refine per-gen).
 # ----------------------------------------------------------------------------
 define register offset=0x0000 size=8 [
     pc lr sp sr
 ];
 
 # ----------------------------------------------------------------------------
-# Scalar GPRs R0..R63 (placeholder count — Mali's exposed register file
-# size varies significantly per generation; Valhall in particular has a
-# small named register file plus a much larger stack of staging slots).
+# Scalar GPRs R0..R63. Mali's exposed register file size varies per gen
+# (Valhall has 64 architectural GPRs visible to the shader programmer
+# according to Mesa's va_compiler.h; earlier gens differ). We size at 64
+# uniformly and rename via attach in per-gen slaspecs if needed.
 # ----------------------------------------------------------------------------
 define register offset=0x0040 size=4 [
     r0  r1  r2  r3  r4  r5  r6  r7
@@ -67,10 +79,10 @@ define register offset=0x0040 size=4 [
 ];
 
 # ----------------------------------------------------------------------------
-# Vector registers V0..V63 (placeholder width). Mali is not "vector" in
-# the AVX sense — operations are scalar-per-thread within a warp — but
-# many sources are wider than scalar (texture results, varyings, tile
-# buffer fetches). Modeled here as 16-byte regs for SLEIGH's benefit.
+# Vector / wide register views (texture results, varyings, tile-buffer
+# fetches). Mali is scalar-per-thread within a warp; "vector" here is
+# just the SLEIGH-level wider register slot used for multi-component
+# results (e.g., a vec4 texture sample).
 # ----------------------------------------------------------------------------
 define register offset=0x0200 size=16 [
     v0  v1  v2  v3  v4  v5  v6  v7
@@ -91,11 +103,11 @@ define register offset=0x0600 size=1 [
 ];
 
 # ----------------------------------------------------------------------------
-# Staging registers (Bifrost intra-clause latches, Valhall message
-# scratch). Placeholder count.
+# Staging registers — Bifrost intra-clause latches, Valhall message
+# scratch. Placeholder count.
 # ----------------------------------------------------------------------------
 define register offset=0x0700 size=4 [
-    stg0 stg1 stg2 stg3
+    stg0 stg1 stg2 stg3 stg4 stg5 stg6 stg7
 ];
 
 # Context register for SLEIGH context tracking.
@@ -112,12 +124,24 @@ define context contextreg
 # ----------------------------------------------------------------------------
 define pcodeop MaliBundleStart;     # start of a Midgard bundle / Bifrost clause
 define pcodeop MaliBundleEnd;       # end of a Midgard bundle / Bifrost clause
+define pcodeop MaliClauseHeader;    # Bifrost clause header decoded fields
 define pcodeop MaliVecOp;           # generic vector / SIMD ALU op
 define pcodeop MaliTextureSample;   # texture unit message (sample/fetch/etc.)
 define pcodeop MaliBlend;           # blend / tile-buffer write
-define pcodeop MaliVarying;         # varying load/interpolation
+define pcodeop MaliVarying;         # varying load / interpolation
 define pcodeop MaliAttribute;       # vertex attribute fetch
 define pcodeop MaliAtomic;          # atomic op against tile_local / global
 define pcodeop MaliBarrier;         # workgroup / subgroup barrier
 define pcodeop MaliMessage;         # generic message-passing slot (Valhall)
 define pcodeop MaliRayTrace;        # ray tracing unit op (5th Gen / Immortalis)
+define pcodeop MaliWait;            # wait on slot / counter (Valhall)
+define pcodeop MaliSlotDep;         # Bifrost slot dependency / staging latch
+
+# ============================================================================
+# Common 32-bit instruction token (used by the legacy "unk_bundle" decode
+# and by Valhall / Gen5 flat scalar variants). Per-gen .sinc files can add
+# their own tokens on top of this (Bifrost adds 64-bit tuple tokens, etc.).
+# ============================================================================
+define token instr32(32)
+    inst_word    = (0,31)
+;
