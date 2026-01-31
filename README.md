@@ -151,11 +151,11 @@ only `unk_bundle` placeholders.
 
 ## Related repositories
 
-- [ghidra-cuda](https://github.com/cwright7101/ghidra-cuda) — NVIDIA SASS
-- [ghidra-amdgpu](https://github.com/cwright7101/ghidra-amdgpu) — AMD RDNA/CDNA
-- [ghidra-intelgpu](https://github.com/cwright7101/ghidra-intelgpu) — Intel Gen9–Xe2
-- [ghidra-applegpu](https://github.com/cwright7101/ghidra-applegpu) — Apple AGX
-- [ghidra-tpu](https://github.com/cwright7101/ghidra-tpu) — Google TPU
+- [ghidra-cuda](https://github.com/xpu-forge/ghidra-cuda) — NVIDIA SASS
+- [ghidra-amdgpu](https://github.com/xpu-forge/ghidra-amdgpu) — AMD RDNA/CDNA
+- [ghidra-intelgpu](https://github.com/xpu-forge/ghidra-intelgpu) — Intel Gen9–Xe2
+- [ghidra-applegpu](https://github.com/xpu-forge/ghidra-applegpu) — Apple AGX
+- [ghidra-tpu](https://github.com/xpu-forge/ghidra-tpu) — Google TPU
 
 ## License
 
