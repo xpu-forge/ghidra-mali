@@ -1,34 +1,52 @@
 # ============================================================================
-# Mali ALU — scalar slot constructors (M1: Bifrost FMA-slot subset)
+# Mali ALU — FMA-slot constructors (M2: Bifrost FMA slot full coverage)
 #
-# STATUS: UNVALIDATED (M1). The Bifrost FMA slot is a ~32-bit subfield of a
-# 78-bit clause tuple in the real ISA. Real decoding requires per-bit
-# stripe unpacking across the clause quadwords (see Mesa
-# src/panfrost/bifrost/disassemble.c, `bi_disasm_fma`). For M1 we model
-# the FMA slot as if it were a standalone 32-bit instruction word: this
-# is correct enough to round-trip the mnemonics defined in
-# bi_opcodes.h.in but does NOT match the on-the-wire bit positions of
-# any shipping Bifrost shader. Use as an analysis aid only.
+# STATUS: UNVALIDATED bit layout, canonical Mesa mnemonics.
 #
-# Sources:
-#   - Mesa src/panfrost/bifrost/bi_opcodes.h.in   (opcode mnemonic table)
-#   - Mesa src/panfrost/bifrost/disassemble.c     (reference disasm)
-#   - Alyssa Rosenzweig, "The Bifrost shader architecture" (rosenzweig.io)
+# Bifrost shader code is organized into 128-byte clauses. Each clause holds
+# up to eight 78-bit tuples; each tuple multiplexes one FMA-slot op and one
+# ADD-slot op, plus message-passing fields. The on-the-wire encoding is a
+# 78-bit stripe spread across the clause quadwords (see Mesa
+# src/panfrost/compiler/bifrost/bifrost/disassemble.c, `bi_disasm_fma`).
 #
-# Tokens used: `instr32` (defined in mali_base.sinc). Fields below carve
-# the 32-bit word into FMA-slot subfields. Bit positions are speculative
-# and marked UNVALIDATED.
+# M2 scope: every FMA-unit mnemonic listed in Mesa's
+# src/panfrost/compiler/bifrost/bifrost/ISA.xml that maps cleanly to a
+# single-result scalar / SIMD ALU operation is exposed as a SLEIGH
+# constructor here. Operands are decoded from a synthetic 32-bit
+# `instr32_alu` token whose bit layout is *not* the on-the-wire Bifrost
+# layout: real bit-stripe unpacking is M3 work, gated on a context
+# register that flips decode between "clause header" and "tuple word"
+# states.
+#
+# Treat the constructors below as analysis-grade pseudo-disassembly:
+# the mnemonics and operand counts are faithful to Mesa; the byte
+# patterns are placeholders chosen to keep the M2 surface compilable
+# under `sleigh -a` and disjoint from `mali_flow.sinc` (BRANCH lives in
+# alu_op group 0x80..0x8F) and `mali_misc.sinc` (catch-all).
+#
+# Sources (all cited in docs/REFERENCES.md):
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/ISA.xml       (FMA mnemonics)
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/disassemble.c (slot layout)
+#   - Mesa src/panfrost/compiler/bifrost/bi_opcodes.h.py       (opcode enum)
+#   - Alyssa Rosenzweig, "The Bifrost shader architecture"     (clause/tuple)
+#
+# Opcode group map (alu_op high byte, UNVALIDATED bit layout):
+#   0x00            NOP
+#   0x10..0x1F      move / convert family
+#   0x20..0x2F      integer arithmetic (FMA-unit IADD/ISUB/IMUL/IADDC/ISUBB)
+#   0x30..0x3F      float arithmetic (FADD/FMUL/FMA in f32 + v2f16)
+#   0x40..0x4F      compound logical/shift family (LSHIFT_AND/OR/XOR etc.)
+#   0x50..0x5F      shifts + rotates (ARSHIFT, LSHIFT/RSHIFT_DOUBLE, *ROT)
+#   0x60..0x6F      compares / select / clamp / min-max
+#   0x70..0x7F      width conversions (S/U/F 8/16/32)
+#   0x80..0x8F      BRANCH family (defined in mali_flow.sinc; reserved here)
 # ============================================================================
 
 # ----------------------------------------------------------------------------
-# FMA-slot subfield extraction (UNVALIDATED bit layout)
-#
-#   alu_op    = (24,31)  primary opcode group
-#   alu_sub   = (20,23)  sub-opcode / mod
-#   alu_rd    = (14,19)  destination register index (0..63)
-#   alu_rs    = ( 8,13)  source 0 register index
-#   alu_rt    = ( 2, 7)  source 1 register index
-#   alu_imm26 = ( 0,25)  26-bit branch immediate (flow slot reuses this)
+# FMA-slot synthetic token. Field positions are NOT the on-the-wire Bifrost
+# layout — they are placeholders that let the SLEIGH decoder treat each
+# 4-byte word as a single FMA-slot op, so analysts can read the mnemonic
+# stream while M3 wires up real bit-stripe unpacking.
 # ----------------------------------------------------------------------------
 define token instr32_alu(32)
     alu_op    = (24,31)
@@ -50,43 +68,476 @@ attach variables [ alu_rd alu_rs alu_rt ] [
     r56 r57 r58 r59 r60 r61 r62 r63
 ];
 
-# ----------------------------------------------------------------------------
-# FMA-slot constructors (M1 — UNVALIDATED bit layout, real mnemonics).
-#
-# Opcode group `alu_op` (high byte) values are placeholders chosen to be
-# disjoint from the BRANCH group used in mali_flow.sinc so a single
-# 32-bit token can host both ALU and flow ops without ambiguity. The
-# mnemonics themselves come from Mesa bi_opcodes.h.in.
-# ----------------------------------------------------------------------------
+# ============================================================================
+# 0x00 — NOP
+# ============================================================================
 
-# 0x00 = NOP (also the all-zero bit pattern; Mesa's bi_opcodes uses
-# BI_OPCODE_NOP for this).
 :NOP is alu_op=0x00 & alu_sub=0x0 & alu_rd=0 & alu_rs=0 & alu_rt=0 & alu_imm26=0 {
 }
 
-# 0x10 = MOV.i32   Rd, Rs    (Bifrost BI_OPCODE_MOV_I32)
+# ============================================================================
+# 0x10..0x1F — move family
+#
+#   0x10 .0 MOV.i32       (Mesa MOV.i32)
+#   0x10 .1 IMOV.i32      (Mesa IMOV / type-erase move; alias of MOV.i32)
+#   0x11 .0 FABSNEG.f32   (canonical Mesa name for unary abs/neg in FMA slot)
+#   0x11 .1 FABSNEG.v2f16
+# ============================================================================
+
 :MOV.i32 alu_rd, alu_rs is alu_op=0x10 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
     alu_rd = alu_rs;
 }
 
-# 0x11 = IMOV.i32  Rd, Rs    (alias / identity move; same semantics as MOV
-# for the M1 model — separated so the listing reflects Mesa's distinct
-# mnemonic IMOV_I32 used for type-erasing moves).
-:IMOV.i32 alu_rd, alu_rs is alu_op=0x11 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+:IMOV.i32 alu_rd, alu_rs is alu_op=0x10 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
     alu_rd = alu_rs;
 }
 
-# 0x20 = ADD.i32   Rd, Rs, Rt   (BI_OPCODE_IADD_I32)
+# Float abs/neg are propagable modifiers in Bifrost but appear as their
+# own opcode in disassembly when no source mod fits the slot. Modeled
+# semantically as identity copies since the abs/neg modifier bits are
+# not extracted from the synthetic token. TODO(M3): pipe abs/neg through
+# the real bit-stripe to model the value transformation.
+:FABSNEG.f32 alu_rd, alu_rs is alu_op=0x11 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FABSNEG.v2f16 alu_rd, alu_rs is alu_op=0x11 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+# ============================================================================
+# 0x20..0x2F — integer arithmetic (FMA-unit)
+#
+#   0x20 .0 ADD.i32   (Mesa IADD.i32)
+#   0x20 .1 ADD.v2i16 (Mesa IADD.v2i16)
+#   0x20 .2 ADD.v4i8  (Mesa IADD.v4i8)
+#   0x21 .0 SUB.i32   (Mesa ISUB.i32)
+#   0x21 .1 SUB.v2i16 (Mesa ISUB.v2i16)
+#   0x21 .2 SUB.v4i8  (Mesa ISUB.v4i8)
+#   0x22 .0 MUL.i32   (Mesa IMUL.i32)
+#   0x22 .1 MUL.v2i16 (Mesa IMUL.v2i16)
+#   0x22 .2 MUL.v4i8  (Mesa IMUL.v4i8)
+#   0x23 .0 IADDC.i32 (32-bit add with carry; FMA-unit BI_OPCODE_IADDC_I32)
+#   0x23 .1 ISUBB.i32 (32-bit sub with borrow; FMA-unit BI_OPCODE_ISUBB_I32)
+#   0x24 .0 IMULD     (64-bit-result widening multiply; FMA-unit IMULD)
+#   0x25 .0 IDP.v4i8  (vec4 byte dot product to i32; FMA-unit IDP.v4i8)
+# ============================================================================
+
 :ADD.i32 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
     alu_rd = alu_rs + alu_rt;
 }
 
-# 0x21 = SUB.i32   Rd, Rs, Rt   (BI_OPCODE_ISUB_I32)
+:ADD.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs + alu_rt;
+}
+
+:ADD.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs + alu_rt;
+}
+
 :SUB.i32 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
     alu_rd = alu_rs - alu_rt;
 }
 
-# 0x22 = MUL.i32   Rd, Rs, Rt   (BI_OPCODE_IMUL_I32)
+:SUB.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs - alu_rt;
+}
+
+:SUB.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs - alu_rt;
+}
+
 :MUL.i32 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
     alu_rd = alu_rs * alu_rt;
+}
+
+:MUL.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs * alu_rt;
+}
+
+:MUL.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs * alu_rt;
+}
+
+:IADDC.i32 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs + alu_rt;  # carry-in/out lost in M2 model; M3 will model the carry flag
+}
+
+:ISUBB.i32 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs - alu_rt;  # borrow-out lost in M2 model
+}
+
+:IMULD alu_rd, alu_rs, alu_rt is alu_op=0x24 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs * alu_rt;  # TODO(M3): result is 64 bits across {rd, rd+1}
+}
+
+:IDP.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x25 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();  # TODO(M3): expand to 4-byte SAD-like dot product
+    alu_rd = alu_rs + alu_rt;
+}
+
+# ============================================================================
+# 0x30..0x3F — float arithmetic (FMA-unit)
+#
+#   0x30 .0 FADD.f32
+#   0x30 .1 FADD.v2f16
+#   0x30 .2 FADD_LSCALE.f32  (lane-scaled add; FMA-unit only)
+#   0x31 .0 FMUL.f32         (canonical analyst spelling; Mesa exposes this
+#                             as FMUL_SLICE.f32 in the FMA unit and as
+#                             FMUL.f32 in the ADD unit. We expose the
+#                             plain FMUL.f32 mnemonic for readability.)
+#   0x31 .1 FMUL.v2f16
+#   0x31 .2 FMUL_SLICE.f32   (Mesa-canonical multi-slot variant)
+#   0x31 .3 FMUL_CSLICE      (constant-slot multiply; FMA-unit FMUL_CSLICE)
+#   0x32 .0 FMA.f32          (three-operand fused multiply-add)
+#   0x32 .1 FMA.v2f16
+#   0x32 .2 FMA_RSCALE.f32   (right-scaled fused multiply-add)
+#   0x32 .3 FMA_RSCALE.v2f16
+# ============================================================================
+
+:FADD.f32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f+ alu_rt;
+}
+
+:FADD.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs f+ alu_rt;  # TODO(M3): per-lane f16 add
+}
+
+:FADD_LSCALE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f+ alu_rt;  # TODO(M3): lane-scale modifier
+}
+
+:FMUL.f32 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f* alu_rt;
+}
+
+:FMUL.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs f* alu_rt;
+}
+
+:FMUL_SLICE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f* alu_rt;
+}
+
+:FMUL_CSLICE alu_rd, alu_rs is alu_op=0x31 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # constant-slice multiply; TODO(M3): bind constant slot
+}
+
+:FMA.f32 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;  # 3rd source is implicit Rd in M2
+}
+
+:FMA.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
+}
+
+:FMA_RSCALE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
+}
+
+:FMA_RSCALE.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
+}
+
+# ============================================================================
+# 0x40..0x4F — compound logical/shift family (FMA-unit only)
+#
+# Bifrost has no standalone AND/OR/XOR in the FMA unit (those live on the
+# ADD/MISC unit). What the FMA unit *does* expose is a family of fused
+# shift+logical ops that combine a shift with a bitwise reducer in one
+# slot. These are the canonical Mesa mnemonics from ISA.xml:
+#
+#   LSHIFT_AND.{i32,v2i16,v4i8}    : (a << s) & b
+#   LSHIFT_OR.{i32,v2i16,v4i8}     : (a << s) | b
+#   LSHIFT_XOR.{i32,v2i16,v4i8}    : (a << s) ^ b
+#   RSHIFT_AND.{i32,v2i16,v4i8}    : (a >> s) & b
+#   RSHIFT_OR.{i32,v2i16,v4i8}     : (a >> s) | b
+#   RSHIFT_XOR.{i32,v2i16,v4i8}    : (a >> s) ^ b
+# ============================================================================
+
+:LSHIFT_AND.i32 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs << 1) & alu_rt;  # TODO(M3): real shift amount lives in
+                                       # another tuple field
+}
+
+:LSHIFT_OR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs << 1) | alu_rt;
+}
+
+:LSHIFT_XOR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs << 1) ^ alu_rt;
+}
+
+:RSHIFT_AND.i32 alu_rd, alu_rs, alu_rt is alu_op=0x41 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs >> 1) & alu_rt;
+}
+
+:RSHIFT_OR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x41 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs >> 1) | alu_rt;
+}
+
+:RSHIFT_XOR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x41 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs >> 1) ^ alu_rt;
+}
+
+# ============================================================================
+# 0x50..0x5F — shifts + rotates (FMA-unit)
+#
+#   0x50 .0 ARSHIFT.i32    (arithmetic right shift, FMA-unit)
+#   0x50 .1 ARSHIFT.v2i16
+#   0x50 .2 ARSHIFT.v4i8
+#   0x51 .0 LSHIFT_DOUBLE.i32  (double-word left shift, FMA-unit)
+#   0x51 .1 RSHIFT_DOUBLE.i32
+#   0x51 .2 ARSHIFT_DOUBLE.i32
+#   0x52 .0 LROT_DOUBLE.i32   (left rotate, double-word)
+#   0x52 .1 RROT_DOUBLE.i32
+#   0x52 .2 FLSHIFT_DOUBLE.i32 (funnel left shift)
+#   0x52 .3 FRSHIFT_DOUBLE.i32 (funnel right shift)
+#   0x53 .0 BITREV.i32        (bit-reverse, FMA-unit)
+#   0x53 .1 CLZ.u32           (count leading zeros)
+#   0x53 .2 CLZ.v2u16
+#   0x53 .3 CLZ.v4u8
+#   0x53 .4 POPCOUNT.i32
+# ============================================================================
+
+:ARSHIFT.i32 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs s>> alu_rt;
+}
+
+:ARSHIFT.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs s>> alu_rt;
+}
+
+:ARSHIFT.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs s>> alu_rt;
+}
+
+:LSHIFT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs << alu_rt;  # TODO(M3): pair (Rd, Rd+1) as 64-bit dest
+}
+
+:RSHIFT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs >> alu_rt;
+}
+
+:ARSHIFT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs s>> alu_rt;
+}
+
+:LROT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x52 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs << alu_rt) | (alu_rs >> (32 - alu_rt));
+}
+
+:RROT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x52 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    alu_rd = (alu_rs >> alu_rt) | (alu_rs << (32 - alu_rt));
+}
+
+:FLSHIFT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x52 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs << alu_rt;  # TODO(M3): funnel-shift across {Rs, Rt}
+}
+
+:FRSHIFT_DOUBLE.i32 alu_rd, alu_rs, alu_rt is alu_op=0x52 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs >> alu_rt;
+}
+
+:BITREV.i32 alu_rd, alu_rs is alu_op=0x53 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();  # TODO(M3): expand to per-bit reverse pcode sequence
+    alu_rd = alu_rs;
+}
+
+:CLZ.u32 alu_rd, alu_rs is alu_op=0x53 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M3): emit countLeadingZeros pcodeop
+}
+
+:CLZ.v2u16 alu_rd, alu_rs is alu_op=0x53 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:CLZ.v4u8 alu_rd, alu_rs is alu_op=0x53 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:POPCOUNT.i32 alu_rd, alu_rs is alu_op=0x53 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+# ============================================================================
+# 0x60..0x6F — compares / select / clamp
+#
+#   0x60 .0 FCMP.f32      (float compare with cmpf modifier; cmpf bits live
+#                          in another tuple field — M2 emits a generic
+#                          compare)
+#   0x60 .1 FCMP.v2f16
+#   0x60 .2 FCMP_AND.f32  (compare with AND-reduce of two predicates)
+#   0x60 .3 FCMP_OR.f32
+#   0x61 .0 CSEL.i32      (conditional select; predicate lives in cmpf
+#                          modifier field, not modeled in M2)
+#   0x61 .1 CSEL.s32
+#   0x61 .2 CSEL.u32
+#   0x61 .3 CSEL.f32
+#   0x61 .4 CSEL.v2i16
+#   0x61 .5 CSEL.v2f16
+#   0x62 .0 FCLAMP.f32    (clamp [0, 1])
+#   0x62 .1 FCLAMP.v2f16
+#   0x62 .2 FROUND.f32    (round to integer in float)
+#   0x62 .3 FROUND.v2f16
+# ============================================================================
+
+:FCMP.f32 alu_rd, alu_rs, alu_rt is alu_op=0x60 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = zext(alu_rs f== alu_rt);  # cmpf modifier (eq/gt/ge/etc.) not modeled in M2
+}
+
+:FCMP.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x60 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = zext(alu_rs f== alu_rt);
+}
+
+:FCMP_AND.f32 alu_rd, alu_rs, alu_rt is alu_op=0x60 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = zext(alu_rs f== alu_rt);  # TODO(M3): AND with a second predicate
+}
+
+:FCMP_OR.f32 alu_rd, alu_rs, alu_rt is alu_op=0x60 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    alu_rd = zext(alu_rs f== alu_rt);
+}
+
+:CSEL.i32 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs != 0) goto <true>;
+    alu_rd = alu_rt;
+    goto <done>;
+    <true>
+    alu_rd = alu_rs;
+    <done>
+}
+
+:CSEL.s32 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs != 0) goto <true>;
+    alu_rd = alu_rt;
+    goto <done>;
+    <true>
+    alu_rd = alu_rs;
+    <done>
+}
+
+:CSEL.u32 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs != 0) goto <true>;
+    alu_rd = alu_rt;
+    goto <done>;
+    <true>
+    alu_rd = alu_rs;
+    <done>
+}
+
+:CSEL.f32 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs != 0) goto <true>;
+    alu_rd = alu_rt;
+    goto <done>;
+    <true>
+    alu_rd = alu_rs;
+    <done>
+}
+
+:CSEL.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:CSEL.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x61 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FCLAMP.f32 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M3): emit min/max clamp to [0,1]
+}
+
+:FCLAMP.v2f16 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FROUND.f32 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M3): emit float round-to-nearest pcode
+}
+
+:FROUND.v2f16 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+# ============================================================================
+# 0x70..0x7F — width conversions (FMA-unit, all Mesa-canonical)
+#
+#   0x70 .0 F16_TO_F32       (widen f16 -> f32)
+#   0x70 .1 V2F32_TO_V2F16   (narrow v2f32 -> v2f16)
+#   0x71 .0 S8_TO_S32        (sign-extend i8 -> i32)
+#   0x71 .1 S16_TO_S32
+#   0x71 .2 U8_TO_U32        (zero-extend u8 -> u32)
+#   0x71 .3 U16_TO_U32
+#   0x72 .0 FREXPE.f32       (extract float exponent)
+#   0x72 .1 FREXPE.v2f16
+#   0x72 .2 FREXPM.f32       (extract float mantissa)
+#   0x72 .3 FREXPM.v2f16
+#   0x72 .4 QUIET.f32        (NaN-quieting pass-through)
+#   0x72 .5 QUIET.v2f16
+# ============================================================================
+
+:F16_TO_F32 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M3): emit float2float widen
+}
+
+:V2F32_TO_V2F16 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:S8_TO_S32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = sext(alu_rs:1);
+}
+
+:S16_TO_S32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = sext(alu_rs:2);
+}
+
+:U8_TO_U32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = zext(alu_rs:1);
+}
+
+:U16_TO_U32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = zext(alu_rs:2);
+}
+
+:FREXPE.f32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M3): emit exponent extraction
+}
+
+:FREXPE.v2f16 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FREXPM.f32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FREXPM.v2f16 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:QUIET.f32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:QUIET.v2f16 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
 }

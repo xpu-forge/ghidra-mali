@@ -1,10 +1,80 @@
 opcode_hex,opcode_dec,mnemonic,category,operands,description,source
-0x00,0,NOP,misc,none,No operation (FMA-slot NOP),UNVALIDATED-MesaBifrost-bi_opcodes.h.in
-0x10,16,MOV.i32,alu,"Rd, Rs",Integer move (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_MOV_I32
-0x11,17,IMOV.i32,alu,"Rd, Rs",Integer identity move (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IMOV_I32
-0x20,32,ADD.i32,alu,"Rd, Rs, Rt",32-bit integer add (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IADD_I32
-0x21,33,SUB.i32,alu,"Rd, Rs, Rt",32-bit integer subtract (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_ISUB_I32
-0x22,34,MUL.i32,alu,"Rd, Rs, Rt",32-bit integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_IMUL_I32
-0x80,128,BRANCH.uncond,flow,target,Unconditional branch (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCH
-0x81,129,BRANCH.zero,flow,"Rs, target",Branch if zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHZ
-0x82,130,BRANCH.nzero,flow,"Rs, target",Branch if non-zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHNZ
+0x000,0,NOP,misc,,No operation (FMA-slot NOP),UNVALIDATED-MesaBifrost-ISA.xml-NOP
+0x100,256,MOV.i32,alu,"alu_rd, alu_rs",Integer move (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-MOV_i32
+0x101,257,IMOV.i32,alu,"alu_rd, alu_rs",Type-erase integer move (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-IMOV_i32
+0x110,272,FABSNEG.f32,float,"alu_rd, alu_rs",Unary float abs/neg (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FABSNEG_f32
+0x111,273,FABSNEG.v2f16,float,"alu_rd, alu_rs",Per-lane unary float abs/neg (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FABSNEG_v2f16
+0x200,512,ADD.i32,alu,"alu_rd, alu_rs, alu_rt",32-bit integer add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ADD_i32
+0x201,513,ADD.v2i16,alu,"alu_rd, alu_rs, alu_rt",SIMD 2x16-bit integer add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ADD_v2i16
+0x202,514,ADD.v4i8,alu,"alu_rd, alu_rs, alu_rt",SIMD 4x8-bit integer add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ADD_v4i8
+0x210,528,SUB.i32,alu,"alu_rd, alu_rs, alu_rt",32-bit integer subtract (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-SUB_i32
+0x211,529,SUB.v2i16,alu,"alu_rd, alu_rs, alu_rt",SIMD 2x16-bit integer subtract (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-SUB_v2i16
+0x212,530,SUB.v4i8,alu,"alu_rd, alu_rs, alu_rt",SIMD 4x8-bit integer subtract (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-SUB_v4i8
+0x220,544,MUL.i32,alu,"alu_rd, alu_rs, alu_rt",32-bit integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-MUL_i32
+0x221,545,MUL.v2i16,alu,"alu_rd, alu_rs, alu_rt",SIMD 2x16-bit integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-MUL_v2i16
+0x222,546,MUL.v4i8,alu,"alu_rd, alu_rs, alu_rt",SIMD 4x8-bit integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-MUL_v4i8
+0x230,560,IADDC.i32,alu,"alu_rd, alu_rs, alu_rt",32-bit integer add with carry (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-IADDC_i32
+0x231,561,ISUBB.i32,alu,"alu_rd, alu_rs, alu_rt",32-bit integer subtract with borrow (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ISUBB_i32
+0x240,576,IMULD,alu,"alu_rd, alu_rs, alu_rt",64-bit widening integer multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-IMULD
+0x250,592,IDP.v4i8,alu,"alu_rd, alu_rs, alu_rt",Byte vector dot product to i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-IDP_v4i8
+0x300,768,FADD.f32,float,"alu_rd, alu_rs, alu_rt",Single-precision float add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FADD_f32
+0x301,769,FADD.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD 2x half-precision float add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FADD_v2f16
+0x302,770,FADD_LSCALE.f32,float,"alu_rd, alu_rs, alu_rt",Left-scaled float add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FADD_LSCALE_f32
+0x310,784,FMUL.f32,float,"alu_rd, alu_rs, alu_rt",Single-precision float multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_f32
+0x311,785,FMUL.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD 2x half-precision float multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_v2f16
+0x312,786,FMUL_SLICE.f32,float,"alu_rd, alu_rs, alu_rt",Sliced float multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_SLICE_f32
+0x313,787,FMUL_CSLICE,float,"alu_rd, alu_rs",Constant-slot float multiply (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_CSLICE
+0x320,800,FMA.f32,float,"alu_rd, alu_rs, alu_rt",Single-precision fused multiply-add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMA_f32
+0x321,801,FMA.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD 2x half-precision fused multiply-add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMA_v2f16
+0x322,802,FMA_RSCALE.f32,float,"alu_rd, alu_rs, alu_rt",Right-scaled fused multiply-add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMA_RSCALE_f32
+0x323,803,FMA_RSCALE.v2f16,float,"alu_rd, alu_rs, alu_rt",Right-scaled per-lane fused multiply-add (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMA_RSCALE_v2f16
+0x400,1024,LSHIFT_AND.i32,shift,"alu_rd, alu_rs, alu_rt",Logical left shift then AND (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-LSHIFT_AND_i32
+0x401,1025,LSHIFT_OR.i32,shift,"alu_rd, alu_rs, alu_rt",Logical left shift then OR (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-LSHIFT_OR_i32
+0x402,1026,LSHIFT_XOR.i32,shift,"alu_rd, alu_rs, alu_rt",Logical left shift then XOR (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-LSHIFT_XOR_i32
+0x410,1040,RSHIFT_AND.i32,shift,"alu_rd, alu_rs, alu_rt",Logical right shift then AND (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-RSHIFT_AND_i32
+0x411,1041,RSHIFT_OR.i32,shift,"alu_rd, alu_rs, alu_rt",Logical right shift then OR (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-RSHIFT_OR_i32
+0x412,1042,RSHIFT_XOR.i32,shift,"alu_rd, alu_rs, alu_rt",Logical right shift then XOR (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-RSHIFT_XOR_i32
+0x500,1280,ARSHIFT.i32,shift,"alu_rd, alu_rs, alu_rt",Arithmetic right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ARSHIFT_i32
+0x501,1281,ARSHIFT.v2i16,shift,"alu_rd, alu_rs, alu_rt",SIMD 2x16-bit arithmetic right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ARSHIFT_v2i16
+0x502,1282,ARSHIFT.v4i8,shift,"alu_rd, alu_rs, alu_rt",SIMD 4x8-bit arithmetic right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ARSHIFT_v4i8
+0x510,1296,LSHIFT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Double-word left shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-LSHIFT_DOUBLE_i32
+0x511,1297,RSHIFT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Double-word right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-RSHIFT_DOUBLE_i32
+0x512,1298,ARSHIFT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Double-word arithmetic right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ARSHIFT_DOUBLE_i32
+0x520,1312,LROT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Double-word left rotate (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-LROT_DOUBLE_i32
+0x521,1313,RROT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Double-word right rotate (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-RROT_DOUBLE_i32
+0x522,1314,FLSHIFT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Funnel left shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FLSHIFT_DOUBLE_i32
+0x523,1315,FRSHIFT_DOUBLE.i32,shift,"alu_rd, alu_rs, alu_rt",Funnel right shift (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FRSHIFT_DOUBLE_i32
+0x530,1328,BITREV.i32,shift,"alu_rd, alu_rs",Bit reverse (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-BITREV_i32
+0x531,1329,CLZ.u32,bit,"alu_rd, alu_rs",Count leading zeros (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CLZ_u32
+0x532,1330,CLZ.v2u16,bit,"alu_rd, alu_rs",SIMD 2x16-bit count leading zeros (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CLZ_v2u16
+0x533,1331,CLZ.v4u8,bit,"alu_rd, alu_rs",SIMD 4x8-bit count leading zeros (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CLZ_v4u8
+0x534,1332,POPCOUNT.i32,bit,"alu_rd, alu_rs",Population count (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-POPCOUNT_i32
+0x600,1536,FCMP.f32,float,"alu_rd, alu_rs, alu_rt",Float compare (FMA-slot; cmpf modifier in tuple),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_f32
+0x601,1537,FCMP.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD 2x16-bit float compare (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_v2f16
+0x602,1538,FCMP_AND.f32,float,"alu_rd, alu_rs, alu_rt",Float compare with AND-reduce (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_AND_f32
+0x603,1539,FCMP_OR.f32,float,"alu_rd, alu_rs, alu_rt",Float compare with OR-reduce (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_OR_f32
+0x610,1552,CSEL.i32,select,"alu_rd, alu_rs, alu_rt",Conditional select on i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_i32
+0x611,1553,CSEL.s32,select,"alu_rd, alu_rs, alu_rt",Conditional select on s32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_s32
+0x612,1554,CSEL.u32,select,"alu_rd, alu_rs, alu_rt",Conditional select on u32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_u32
+0x613,1555,CSEL.f32,select,"alu_rd, alu_rs, alu_rt",Conditional select on f32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_f32
+0x614,1556,CSEL.v2i16,select,"alu_rd, alu_rs, alu_rt",Conditional select on v2i16 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_v2i16
+0x615,1557,CSEL.v2f16,select,"alu_rd, alu_rs, alu_rt",Conditional select on v2f16 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-CSEL_v2f16
+0x620,1568,FCLAMP.f32,float,"alu_rd, alu_rs","Float clamp to [0,1] (FMA-slot)",UNVALIDATED-MesaBifrost-ISA.xml-FCLAMP_f32
+0x621,1569,FCLAMP.v2f16,float,"alu_rd, alu_rs",SIMD 2x16-bit float clamp (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FCLAMP_v2f16
+0x622,1570,FROUND.f32,float,"alu_rd, alu_rs",Float round-to-integer (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FROUND_f32
+0x623,1571,FROUND.v2f16,float,"alu_rd, alu_rs",SIMD 2x16-bit float round-to-integer (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FROUND_v2f16
+0x700,1792,F16_TO_F32,float,"alu_rd, alu_rs",Widen f16 to f32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-F16_TO_F32
+0x701,1793,V2F32_TO_V2F16,float,"alu_rd, alu_rs",Narrow 2x f32 to 2x f16 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-V2F32_TO_V2F16
+0x710,1808,S8_TO_S32,convert,"alu_rd, alu_rs",Sign-extend s8 to s32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-S8_TO_S32
+0x711,1809,S16_TO_S32,convert,"alu_rd, alu_rs",Sign-extend s16 to s32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-S16_TO_S32
+0x712,1810,U8_TO_U32,convert,"alu_rd, alu_rs",Zero-extend u8 to u32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-U8_TO_U32
+0x713,1811,U16_TO_U32,convert,"alu_rd, alu_rs",Zero-extend u16 to u32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-U16_TO_U32
+0x720,1824,FREXPE.f32,float,"alu_rd, alu_rs",Extract float exponent (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FREXPE_f32
+0x721,1825,FREXPE.v2f16,float,"alu_rd, alu_rs",SIMD 2x16-bit float exponent extract (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FREXPE_v2f16
+0x722,1826,FREXPM.f32,float,"alu_rd, alu_rs",Extract float mantissa (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FREXPM_f32
+0x723,1827,FREXPM.v2f16,float,"alu_rd, alu_rs",SIMD 2x16-bit float mantissa extract (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-FREXPM_v2f16
+0x724,1828,QUIET.f32,float,"alu_rd, alu_rs",NaN-quieting pass-through (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-QUIET_f32
+0x725,1829,QUIET.v2f16,float,"alu_rd, alu_rs",SIMD 2x16-bit NaN-quieting (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-QUIET_v2f16
+0x800,2048,BRANCH.uncond,flow,target,Unconditional branch (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCH
+0x810,2064,BRANCH.zero,flow,"Rs, target",Branch if zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHZ
+0x820,2080,BRANCH.nzero,flow,"Rs, target",Branch if non-zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHNZ
