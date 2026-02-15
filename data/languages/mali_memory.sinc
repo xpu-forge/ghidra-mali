@@ -1,17 +1,178 @@
 # ============================================================================
-# Mali memory ops (M1 placeholder)
+# Mali memory ops — M3: Bifrost ADD-slot LOAD/STORE family
 #
-# STATUS: PLACEHOLDER. Bifrost memory traffic happens through message-passing
-# slots routed to the LD/ST units (LOAD, STORE, ATTRIBUTE, VARYING,
-# TEXTURE_SAMPLE, BLEND ...). These are not handled by M1.
+# STATUS: synthetic 32-bit token layout (NOT the on-the-wire 78-bit Bifrost
+# tuple stripe); canonical Mesa mnemonics; pointer-extension idiom via
+# the `LoadGlobal{N}` / `StoreGlobal{N}` macros defined in
+# `mali_base.sinc`. Real bit-stripe unpacking is M4 / M5 work, gated on
+# a captured shader corpus + clause-state context register.
 #
-# Future M2 work:
-#   - LOAD.i32   Rd, [Rs + imm]   (texture/uniform fetch)
-#   - STORE.i32  [Rd + imm], Rs   (tile-buffer / global store)
-#   - VARYING.load Rd, varying-slot
-#   - ATTR.load  Rd, attr-slot
-# Source: Mesa src/panfrost/bifrost/bi_opcodes.h.in (BI_OPCODE_LOAD_*).
+# Bifrost memory traffic happens through ADD-slot ops that issue messages
+# to the LD/ST unit (or to the atomic / blend / atest units). The base
+# pointer lives in a GPR pair (so the on-the-wire encoding selects a
+# 64-bit base by naming a single 4-byte GPR slot that is implicitly
+# paired with the next-higher one); for the SLEIGH model we approximate
+# by zero-extending the named GPR to 64 bits inside the macro body. The
+# resulting pcode is correct for analysts following pointer flow even
+# though the underlying register pair is collapsed into one slot.
+#
+# Sources:
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/ISA.xml       (LOAD.* / STORE.*)
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/disassemble.c (`bi_disasm_add`)
+#   - Mesa src/panfrost/compiler/bifrost/bi_opcodes.h.py       (opcode enum)
+#
+# Opcode-group layout in the synthetic `instr32_alu` token (alu_op high
+# byte), continuing the partition started by mali_alu.sinc (0x00..0x7F
+# FMA slot, 0x80..0x8F BRANCH/JUMP in mali_flow.sinc):
+#
+#   0xD0..0xD7   LOAD.iN global   (sub=0 i8, 1 i16, 2 i32, 3 i64, 4 i96, 5 i128, 6 i24, 7 i48)
+#   0xD8..0xDF   LOAD.iN tile_local + varying / attribute loads
+#   0xE0..0xE7   STORE.iN global  (sub indexing matches LOAD)
+#   0xE8..0xEF   STORE.iN tile_local
 # ============================================================================
 
-# (No constructors yet — left empty so per-gen slaspecs can @include the
-# topic file unconditionally without affecting the decode table.)
+# ----------------------------------------------------------------------------
+# Global LOAD family. `alu_rd` is the destination GPR (zero-extended for
+# narrower-than-4-byte loads); `alu_rs` is the 4-byte GPR holding the
+# (truncated) 64-bit base pointer. The macro performs the zext-to-64
+# bridging so the *[global]:N dereference satisfies SLEIGH's pointer-size
+# check against the 8-byte `global` address space.
+# ----------------------------------------------------------------------------
+
+# Mesa LOAD.i8 (BI_OPCODE_LOAD_I8)
+:LOAD.i8 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal1(alu_rd, alu_rs);
+}
+
+# Mesa LOAD.i16
+:LOAD.i16 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal2(alu_rd, alu_rs);
+}
+
+# Mesa LOAD.i32
+:LOAD.i32 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa LOAD.i64 — real 64-bit load lands in a GPR pair (Rd, Rd+1). For M3
+# we collapse the result into the named GPR (low half only); a future
+# milestone will model the pair via explicit Rd_pair sub-tables.
+:LOAD.i64 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal8(alu_rd, alu_rs);
+}
+
+# Mesa LOAD.i96 — vec3-of-i32; one register's worth in the M3 model.
+:LOAD.i96 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}
+
+# Mesa LOAD.i128 — vec4-of-i32 in a 4-GPR window.
+:LOAD.i128 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}
+
+# Mesa LOAD.i24 — three-byte loads exist for SSBO bit-packed structures.
+:LOAD.i24 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x6 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa LOAD.i48 — six-byte loads.
+:LOAD.i48 alu_rd, [alu_rs] is alu_op=0xD0 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt=0 {
+    LoadGlobal8(alu_rd, alu_rs);
+}
+
+# ----------------------------------------------------------------------------
+# Global STORE family. `alu_rd` holds the base pointer (truncated 64-bit),
+# `alu_rs` is the value GPR. The order matches Mesa's ISA.xml where the
+# staging-register field carries the value and the regular-source field
+# carries the address — collapsed onto two GPR operands for SLEIGH.
+# ----------------------------------------------------------------------------
+
+# Mesa STORE.i8
+:STORE.i8 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal1(alu_rd, alu_rs);
+}
+
+# Mesa STORE.i16
+:STORE.i16 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal2(alu_rd, alu_rs);
+}
+
+# Mesa STORE.i32
+:STORE.i32 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa STORE.i64
+:STORE.i64 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal8(alu_rd, alu_rs);
+}
+
+# Mesa STORE.i96
+:STORE.i96 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}
+
+# Mesa STORE.i128
+:STORE.i128 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}
+
+# Mesa STORE.i24
+:STORE.i24 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x6 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa STORE.i48
+:STORE.i48 [alu_rd], alu_rs is alu_op=0xE0 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt=0 {
+    StoreGlobal8(alu_rd, alu_rs);
+}
+
+# ----------------------------------------------------------------------------
+# Tile-local LOAD / STORE. The Mali tile buffer is a per-workgroup scratch
+# region; Bifrost names it via the LD_TILE / ST_TILE ADD-slot ops which
+# are message-passing routings of the same LOAD/STORE opcodes but onto
+# the `tile_local` address space (4-byte pointers). No pointer-extension
+# is needed because tile_local matches the GPR width.
+# ----------------------------------------------------------------------------
+
+# Mesa LD_TILE (LOAD onto tile_local space)
+:LD_TILE.i32 alu_rd, [alu_rs] is alu_op=0xD8 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    LoadTile4(alu_rd, alu_rs);
+}
+
+# Mesa ST_TILE (STORE onto tile_local space)
+:ST_TILE.i32 [alu_rd], alu_rs is alu_op=0xE8 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    StoreTile4(alu_rd, alu_rs);
+}
+
+# ----------------------------------------------------------------------------
+# LD_VAR / LD_ATTR — varying / attribute fetch. These use the same wire
+# encoding family but dispatch to the varying / vertex-attribute units
+# rather than to the LD/ST unit. We model them as opaque pcodeops so
+# downstream analysis can recognise them; the destination is still
+# materialised so Ghidra's data-flow tracks the value.
+# ----------------------------------------------------------------------------
+
+# Mesa LD_VAR.imm (varying load by immediate slot)
+:LD_VAR alu_rd, alu_rs is alu_op=0xD9 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVarying();
+    LoadGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa LD_VAR_FLAT.i32
+:LD_VAR_FLAT.i32 alu_rd, alu_rs is alu_op=0xD9 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVarying();
+    LoadGlobal4(alu_rd, alu_rs);
+}
+
+# Mesa LD_ATTR.v4i32 (vertex attribute fetch)
+:LD_ATTR alu_rd, alu_rs is alu_op=0xDA & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    MaliAttribute();
+    LoadGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}

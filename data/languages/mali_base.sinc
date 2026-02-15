@@ -145,3 +145,128 @@ define pcodeop MaliSlotDep;         # Bifrost slot dependency / staging latch
 define token instr32(32)
     inst_word    = (0,31)
 ;
+
+# ============================================================================
+# Synthetic 32-bit ALU token used by `mali_alu.sinc` (FMA slot),
+# `mali_flow.sinc` (BRANCH/JUMP), and `mali_memory.sinc` (LOAD/STORE +
+# tile-local + varying / attribute). The bit layout is NOT the on-the-wire
+# 78-bit Bifrost tuple stripe — see the comment block in `mali_alu.sinc`
+# for the M3 rationale. The token is hoisted into the base file so that
+# Midgard / Valhall / Gen5 slaspecs can `@include "mali_memory.sinc"`
+# without also pulling in `mali_alu.sinc` (until those generations grow
+# their own ALU coverage).
+# ============================================================================
+define token instr32_alu(32)
+    alu_op    = (24,31)
+    alu_sub   = (20,23)
+    alu_rd    = (14,19)
+    alu_rs    = ( 8,13)
+    alu_rt    = ( 2, 7)
+    alu_imm26 = ( 0,25) signed
+;
+
+attach variables [ alu_rd alu_rs alu_rt ] [
+    r0  r1  r2  r3  r4  r5  r6  r7
+    r8  r9  r10 r11 r12 r13 r14 r15
+    r16 r17 r18 r19 r20 r21 r22 r23
+    r24 r25 r26 r27 r28 r29 r30 r31
+    r32 r33 r34 r35 r36 r37 r38 r39
+    r40 r41 r42 r43 r44 r45 r46 r47
+    r48 r49 r50 r51 r52 r53 r54 r55
+    r56 r57 r58 r59 r60 r61 r62 r63
+];
+
+# ============================================================================
+# Pointer-extension macros for memory ops
+#
+# The `global` address space is 8 bytes wide (it aliases the host AArch64
+# pointer model that Mali shares with the CPU), while the Mali GPR file is
+# 4 bytes wide per register slot. The two-line idiom
+#
+#     local addr:8 = zext(base);
+#     out = *[global]:N addr;
+#
+# materialises a 64-bit pointer that SLEIGH's address-space dereference
+# accepts without size-mismatch errors. Wrapping it in a macro keeps every
+# memory constructor in `mali_memory.sinc` and `mali_add.sinc` to one line.
+#
+# `LoadGlobal{N}`  : load N-byte value from global at GPR-sized base
+# `StoreGlobal{N}` : store N-byte value to   global at GPR-sized base
+# `LoadTile{N}`    : load N-byte value from tile_local (4-byte space; no zext)
+# `StoreTile{N}`   : store N-byte value to   tile_local
+#
+# i96 and i128 loads are wider than a single GPR; we widen the destination
+# via *[global]:N then write the low GPR — semantics are coarse and M4 work
+# will refine the multi-register dest mapping.
+# ============================================================================
+
+macro LoadGlobal1(out, base) {
+    local addr:8 = zext(base);
+    out = zext(*[global]:1 addr);
+}
+
+macro LoadGlobal2(out, base) {
+    local addr:8 = zext(base);
+    out = zext(*[global]:2 addr);
+}
+
+macro LoadGlobal4(out, base) {
+    local addr:8 = zext(base);
+    out = *[global]:4 addr;
+}
+
+macro LoadGlobal8(out, base) {
+    local addr:8 = zext(base);
+    local v:8 = *[global]:8 addr;
+    out = v:4;
+}
+
+macro StoreGlobal1(base, val) {
+    local addr:8 = zext(base);
+    *[global]:1 addr = val:1;
+}
+
+macro StoreGlobal2(base, val) {
+    local addr:8 = zext(base);
+    *[global]:2 addr = val:2;
+}
+
+macro StoreGlobal4(base, val) {
+    local addr:8 = zext(base);
+    *[global]:4 addr = val;
+}
+
+macro StoreGlobal8(base, val) {
+    local addr:8 = zext(base);
+    *[global]:8 addr = zext(val);
+}
+
+macro LoadTile4(out, base) {
+    out = *[tile_local]:4 base;
+}
+
+macro StoreTile4(base, val) {
+    *[tile_local]:4 base = val;
+}
+
+# Atomic compare-exchange against global memory (semantic placeholder).
+# Bifrost's ACMPXCHG/ACMPSTORE pair {expected, replacement} with the
+# memory location pointed to by a GPR-sized base; the real wire encoding
+# spreads operands across staging registers. M3 emits a Pcodeop call so
+# downstream analysis can recognise the atomic; a future milestone will
+# refine into a real compare-and-swap pcode sequence.
+macro AtomicCmpXchg4(out, base, expect, replace) {
+    local addr:8 = zext(base);
+    local cur:4 = *[global]:4 addr;
+    MaliAtomic();
+    *[global]:4 addr = replace;
+    out = cur;
+}
+
+macro AtomicAdd4(out, base, val) {
+    local addr:8 = zext(base);
+    local cur:4 = *[global]:4 addr;
+    MaliAtomic();
+    *[global]:4 addr = cur + val;
+    out = cur;
+}

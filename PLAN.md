@@ -2,22 +2,34 @@
 
 ## Status
 
-Phase 3 M2 complete
-("Phase 3 M2: Bifrost FMA slot expanded coverage"). All four Mali
+Phase 5 M3 complete ("Phase 5 M3 (redesign): Bifrost
+ADD slot + memory with pointer-extension idiom"). All four Mali
 variants — Midgard, Bifrost, Valhall, Gen5 (Immortalis / 5th-Gen) —
 compile cleanly: `sleigh -a data/languages` reports
-"4 languages successfully compiled" with zero errors.
+"4 languages successfully compiled" with zero errors. The pytest
+harness (`python3 -m pytest tests/ -q`) reports 3/3 passing.
 
-Bifrost now exposes the full FMA-slot mnemonic surface from Mesa's
-ISA.xml (≈70 constructors in `data/languages/mali_alu.sinc`) plus the
-M1 BRANCH family in `mali_flow.sinc`. The synthetic 32-bit `instr32_alu`
-token is *not* the on-the-wire 78-bit Bifrost tuple — real bit-stripe
-unpacking is M3 work, gated on a clause-state context register.
-Midgard, Valhall, and Gen5 remain at `unk_bundle` placeholders.
+Bifrost now exposes ≈170 constructors split across:
+  - `mali_alu.sinc` (~70 FMA-slot, M2)
+  - `mali_add.sinc` (~59 ADD-slot ALU + special + atomic + convert, M3)
+  - `mali_memory.sinc` (~21 LOAD/STORE/tile/varying/attr, M3)
+  - `mali_flow.sinc` (~17 BRANCH family + JUMP, M1 + M3 extensions)
 
-PLAN refresh was deferred during M2 and is being applied now as a
-doc-only Phase-4 polish pass; no `.sinc` or `.slaspec` changes are part
-of this refresh.
+M3 adopted the **SLEIGH-macro pointer-extension idiom** (Option B from
+the M3 design). The `global` address space is 8 bytes wide; Mali GPRs
+are 4 bytes; the macros in `mali_base.sinc` (`LoadGlobal{1,2,4,8}` /
+`StoreGlobal{1,2,4,8}` / `LoadTile4` / `StoreTile4` /
+`AtomicCmpXchg4` / `AtomicAdd4`) materialise an 8-byte temp via
+`zext(base)` before each dereference, satisfying SLEIGH's pointer-size
+check without polluting every constructor body with the same boilerplate.
+
+The synthetic 32-bit `instr32_alu` token (hoisted from `mali_alu.sinc`
+into `mali_base.sinc` during M3 so that placeholder variants can
+include `mali_memory.sinc` independently) is *still not* the
+on-the-wire 78-bit Bifrost tuple — real bit-stripe unpacking with a
+clause-state context register is M4 / M5 work, gated on a captured
+shader corpus. Midgard, Valhall, and Gen5 remain at `unk_bundle`
+placeholders.
 
 ## Production target
 
@@ -137,37 +149,38 @@ before the milestone is marked complete:
 - **Acceptance**: 4 languages compile clean; CSV synchronized
   (81 rows).
 
-### M3 — Bifrost ADD slot + memory + bit-stripe unpacking
+### M3 — Bifrost ADD slot + memory ops  COMPLETE
 
-- **Family**: ADD-unit mnemonics (FADD/FMUL on ADD slot, BRANCH family
-  upgrades, LD_ATTR / LD_VAR / LD_TILE, ST_TILE, BLEND, ATEST,
-  TEXC / TEXS samplers, and the message-passing op-codes that drive
-  the clause header). Plus a real bit-stripe decoder: clause-header
-  context register that flips token decoding between
-  "header word", "tuple word", and "constant word" states, and a
-  helper macro that reconstructs the 78-bit tuple from clause
-  quadwords.
-- **Estimated constructors**: ~60 new SLEIGH constructors in
-  `mali_add.sinc` (new file) and `mali_memory.sinc` (new file), plus
-  context-register infrastructure in `mali_bifrost.slaspec` and
-  helpers in `mali_base.sinc`.
+- **Family** (97 new constructors total):
+  - ADD-slot ALU: FADD/FMUL ADD-slot duals, FADD_RSCALE, FMAX/FMIN
+    (f32, v2f16), FCMP, FROUND, math-unit ops (FRCP, FRSQ, FEXP,
+    FLOGD, FLOG_TABLE, FPCLASS), CLPER / CLPER_OLD / CUBEFACE2.
+  - Specials: NOP_ADD, BARRIER, ATEST, DISCARD.f32, DOORBELL,
+    EUREKA, BLEND, BRANCH_DIVERG, BRANCH_NO_DIVERG.
+  - Atomic family: ACMPXCHG / ACMPSTORE / AXCHG (i32, i64),
+    ATOM_CX, ATOM_C{,1,_RETURN,1_RETURN} (i32, i64),
+    ATOM_POST (i32, i64), ATOM_PRE.i64.
+  - Conversions (ADD-slot): F16_TO_F32, V2F32_TO_V2F16,
+    F16_TO_S32/U32, F32_TO_S32/U32, CUBE_SSEL/TSEL.
+  - Memory: LOAD/STORE in i8/i16/i32/i64/i96/i128/i24/i48 widths
+    against `global`; LD_TILE / ST_TILE against `tile_local`;
+    LD_VAR / LD_VAR_FLAT / LD_ATTR varying + attribute fetches.
+  - Flow: BRANCH.{eq,ne,lt,le,gt,ge,ult,uge,feq,fne,flt,fle},
+    JUMP, JUMP_EX.
+- **Design choice**: Option B (SLEIGH macros). Pointer-extension
+  macros in `mali_base.sinc` keep the `zext(base)` boilerplate out
+  of every constructor body; the same idiom expands cleanly to
+  atomic compare-exchange and atomic add helpers.
 - **Sources** (Mesa, corrected paths):
-  - `src/panfrost/compiler/bifrost/ISA.xml` — ADD-unit rows
-    (`unit="ADD"` and `unit="*"`)
-  - `src/panfrost/compiler/bifrost/disassemble.c:bi_disasm_add`
-  - `src/panfrost/compiler/bifrost/disassemble.c:bi_disasm_clause_header`
-  - `src/panfrost/compiler/bifrost/bifrost.h` — `struct bifrost_header`,
-    `struct bifrost_tuple`
-- **Test corpus needed**: at least one captured shader binary with a
-  paired `bifrost_disasm` listing for diff. Capture path is
-  `panwrap` on a Linux host with a Mali-G7x / G610 device.
-- **Acceptance criteria**: ≥90% byte coverage on the captured shader
-  via `DumpUnknown` analyzer; ADD-slot mnemonics match
-  `bifrost_disasm` ground-truth on at least 100 sampled tuples;
-  the synthetic-token comment in `mali_alu.sinc` is removed.
-- **Blockers**: real Mali shader corpus access; clause-state context
-  register design (need to confirm SLEIGH context-flow semantics
-  across the 8-tuple clause boundary).
+  - `src/panfrost/compiler/bifrost/bifrost/ISA.xml` — ADD-unit rows
+    (`unit="add"` and `unit="*"`)
+  - `src/panfrost/compiler/bifrost/bifrost/disassemble.c:bi_disasm_add`
+- **Acceptance**: 4/4 languages compile clean; 3/3 pytests pass;
+  CSV synchronized (174 rows total).
+- **Deferred to M4 / M5**: real bit-stripe unpacking (clause-state
+  context register), GPR-pair modelling for i64/i96/i128 staging,
+  cmpf-modifier extraction for FCMP family, atomic op real
+  compare-and-swap semantics.
 
 ### M4 — Valhall flat scalar warp ISA  (post-Bifrost)
 

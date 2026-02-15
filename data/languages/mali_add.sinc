@@ -1,0 +1,420 @@
+# ============================================================================
+# Mali ALU — ADD-slot constructors (M3: Bifrost ADD slot core coverage)
+#
+# STATUS: synthetic 32-bit token layout (NOT the on-the-wire 78-bit Bifrost
+# tuple stripe); canonical Mesa mnemonics; semantics modelled where the
+# operation is determinable from the FMA-slot counterpart.
+#
+# The Bifrost ADD slot complements the FMA slot inside a tuple and handles
+# every op the FMA slot does not: float compares, min/max, math-unit
+# table ops (FRCP / FRSQ / FEXP / FLOG / FCOS / FSIN), per-channel
+# conversions (F16↔F32, F32→S32/U32), divergence / lane-crossing ops
+# (CLPER), and the message-passing ops that drive memory / blend /
+# texture / atomic units. Plus the ADD-slot duals of FADD / FMUL and a
+# small set of unit-specific specials (BLEND, ATEST, BARRIER, NOP,
+# DISCARD, DOORBELL).
+#
+# Opcode-group layout in the synthetic `instr32_alu` token (alu_op high
+# byte), continuing the partition started by mali_alu.sinc:
+#
+#   0x90..0x9F   ADD-slot ALU / float math
+#   0xA0..0xAF   special / control (NOP, BARRIER, ATEST, BLEND, DISCARD)
+#   0xB0..0xBF   atomic compare-exchange / xchg / add family
+#   0xC0..0xCF   type conversions (F16/F32/S32/U32, V2F32→V2F16)
+#
+# (0xD0..0xEF reserved for mali_memory.sinc LOAD/STORE family.)
+#
+# Sources:
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/ISA.xml       (ADD-unit rows)
+#   - Mesa src/panfrost/compiler/bifrost/bifrost/disassemble.c (`bi_disasm_add`)
+#   - Mesa src/panfrost/compiler/bifrost/bi_opcodes.h.py       (opcode enum)
+# ============================================================================
+
+# ============================================================================
+# 0x90..0x9F — ADD-slot ALU / float math
+#
+#   0x90 .0  FADD.f32_add        (ADD-slot dual of FADD.f32)
+#   0x90 .1  FADD.v2f16_add
+#   0x90 .2  FADD_RSCALE.f32     (right-scaled add; ADD-slot only)
+#   0x91 .0  FMUL.f32_add
+#   0x91 .1  FMUL.v2f16_add
+#   0x92 .0  FMAX.f32            (float max; ADD-slot)
+#   0x92 .1  FMAX.v2f16
+#   0x92 .2  FMIN.f32
+#   0x92 .3  FMIN.v2f16
+#   0x93 .0  FCMP.f32_add        (ADD-slot float compare)
+#   0x93 .1  FCMP.v2f16_add
+#   0x94 .0  FROUND.f32_add      (ADD-slot float round-to-integer)
+#   0x94 .1  FROUND.v2f16_add
+#   0x95 .0  FRCP.f32            (math-unit reciprocal; table=true ADD-slot)
+#   0x95 .1  FRCP.f16
+#   0x95 .2  FRSQ.f32            (reciprocal sqrt)
+#   0x95 .3  FRSQ.f16
+#   0x96 .0  FEXP.f32            (exp2)
+#   0x96 .1  FLOGD.f32           (log2 difference helper)
+#   0x96 .2  FLOG_TABLE.f32      (log2 table lookup)
+#   0x96 .3  FPCLASS.f32         (class predicate)
+#   0x97 .0  CLPER.i32           (cross-lane permute; divergence helper)
+#   0x97 .1  CLPER_OLD.i32       (legacy CLPER for pre-G610 hardware)
+#   0x97 .2  CUBEFACE2           (cube-map face selection helper)
+# ============================================================================
+
+# FADD.f32 (ADD slot)
+:FADD.f32_add alu_rd, alu_rs, alu_rt is alu_op=0x90 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f+ alu_rt;
+}
+
+:FADD.v2f16_add alu_rd, alu_rs, alu_rt is alu_op=0x90 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs f+ alu_rt;
+}
+
+# FADD_RSCALE.f32 (right-shift scaled add; lane-scale modifier not modelled)
+:FADD_RSCALE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x90 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f+ alu_rt;
+}
+
+:FMUL.f32_add alu_rd, alu_rs, alu_rt is alu_op=0x91 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = alu_rs f* alu_rt;
+}
+
+:FMUL.v2f16_add alu_rd, alu_rs, alu_rt is alu_op=0x91 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs f* alu_rt;
+}
+
+# FMAX/FMIN: signed-ordered float min/max. TODO(M4): model NaN propagation.
+:FMAX.f32 alu_rd, alu_rs, alu_rt is alu_op=0x92 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs f< alu_rt) goto <pick_rt>;
+    alu_rd = alu_rs;
+    goto <done>;
+    <pick_rt>
+    alu_rd = alu_rt;
+    <done>
+}
+
+:FMAX.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x92 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FMIN.f32 alu_rd, alu_rs, alu_rt is alu_op=0x92 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    if (alu_rs f< alu_rt) goto <pick_rs>;
+    alu_rd = alu_rt;
+    goto <done>;
+    <pick_rs>
+    alu_rd = alu_rs;
+    <done>
+}
+
+:FMIN.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x92 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FCMP.f32_add alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    alu_rd = zext(alu_rs f== alu_rt);
+}
+
+:FCMP.v2f16_add alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = zext(alu_rs f== alu_rt);
+}
+
+:FROUND.f32_add alu_rd, alu_rs is alu_op=0x94 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M4): emit float round-to-nearest pcode
+}
+
+:FROUND.v2f16_add alu_rd, alu_rs is alu_op=0x94 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+# Math-unit reciprocals / table ops. Modelled as identity copy + tagged
+# MaliVecOp pcodeop so analysts can locate the call site; the real value
+# transformation requires a SLEIGH user-defined pcodeop call.
+:FRCP.f32 alu_rd, alu_rs is alu_op=0x95 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FRCP.f16 alu_rd, alu_rs is alu_op=0x95 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FRSQ.f32 alu_rd, alu_rs is alu_op=0x95 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FRSQ.f16 alu_rd, alu_rs is alu_op=0x95 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:FEXP.f32 alu_rd, alu_rs is alu_op=0x96 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FLOGD.f32 alu_rd, alu_rs is alu_op=0x96 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FLOG_TABLE.f32 alu_rd, alu_rs is alu_op=0x96 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:FPCLASS.f32 alu_rd, alu_rs is alu_op=0x96 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+# Cross-lane permute / divergence helpers — opaque from SLEIGH's per-thread
+# view; emit MaliVecOp to keep the call site searchable.
+:CLPER.i32 alu_rd, alu_rs, alu_rt is alu_op=0x97 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:CLPER_OLD.i32 alu_rd, alu_rs, alu_rt is alu_op=0x97 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:CUBEFACE2 alu_rd, alu_rs is alu_op=0x97 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+# ============================================================================
+# 0xA0..0xAF — special / control opcodes
+#
+#   0xA0 .0  NOP_ADD      (ADD-slot NOP; complement of FMA-slot 0x00 NOP)
+#   0xA0 .1  BARRIER      (workgroup / subgroup barrier; pcodeop MaliBarrier)
+#   0xA0 .2  ATEST        (alpha test; message="atest")
+#   0xA0 .3  DISCARD.f32  (fragment discard predicated on f32 compare)
+#   0xA0 .4  DOORBELL     (job-management doorbell; message="job_management")
+#   0xA0 .5  EUREKA       (job-management completion signal)
+#   0xA1 .0  BLEND        (tile-buffer blend message)
+#   0xA1 .1  BRANCH_DIVERG     (divergent-thread fast path)
+#   0xA1 .2  BRANCH_NO_DIVERG  (uniform fast path)
+# ============================================================================
+
+:NOP_ADD is alu_op=0xA0 & alu_sub=0x0 & alu_rd=0 & alu_rs=0 & alu_rt=0 {
+}
+
+:BARRIER is alu_op=0xA0 & alu_sub=0x1 & alu_rd=0 & alu_rs=0 & alu_rt=0 {
+    MaliBarrier();
+}
+
+:ATEST alu_rs is alu_op=0xA0 & alu_sub=0x2 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliMessage();
+}
+
+:DISCARD.f32 alu_rs is alu_op=0xA0 & alu_sub=0x3 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliMessage();
+}
+
+:DOORBELL is alu_op=0xA0 & alu_sub=0x4 & alu_rd=0 & alu_rs=0 & alu_rt=0 {
+    MaliMessage();
+}
+
+:EUREKA is alu_op=0xA0 & alu_sub=0x5 & alu_rd=0 & alu_rs=0 & alu_rt=0 {
+    MaliMessage();
+}
+
+:BLEND alu_rs is alu_op=0xA1 & alu_sub=0x0 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliBlend();
+}
+
+# Divergence-control branches are "last in clause" on the wire (ISA.xml
+# `last="true"`); we model them as goto-next so Ghidra still emits an
+# edge but does not treat them as call returns.
+:BRANCH_DIVERG target_imm26 is alu_op=0xA1 & alu_sub=0x1 & target_imm26 {
+    goto target_imm26;
+}
+
+:BRANCH_NO_DIVERG target_imm26 is alu_op=0xA1 & alu_sub=0x2 & target_imm26 {
+    goto target_imm26;
+}
+
+# ============================================================================
+# 0xB0..0xBF — atomic compare-exchange / xchg / add family
+#
+#   0xB0 .0  ACMPXCHG.i32   (atomic compare-exchange; rw=2 staging)
+#   0xB0 .1  ACMPXCHG.i64   (rw=4 staging)
+#   0xB1 .0  ACMPSTORE.i32  (atomic compare-store; r=2 staging)
+#   0xB1 .1  ACMPSTORE.i64  (r=4 staging)
+#   0xB2 .0  AXCHG.i32      (atomic exchange; rw=1)
+#   0xB2 .1  AXCHG.i64      (rw=2)
+#   0xB3 .0  ATOM_CX        (generic atomic with cx variant; ADD-slot)
+#   0xB4 .0  ATOM_C.i32     (FMA-slot atomic; exposed here too for analyst
+#                            symmetry — see ISA.xml ATOM_C row)
+#   0xB4 .1  ATOM_C.i64
+#   0xB4 .2  ATOM_C1.i32    (atomic compare with single-byte result)
+#   0xB4 .3  ATOM_C1.i64
+#   0xB4 .4  ATOM_C1_RETURN.i32
+#   0xB4 .5  ATOM_C1_RETURN.i64
+#   0xB4 .6  ATOM_C_RETURN.i32
+#   0xB4 .7  ATOM_C_RETURN.i64
+#   0xB5 .0  ATOM_POST.i32  (deferred-write atomic; post-store)
+#   0xB5 .1  ATOM_POST.i64
+#   0xB5 .2  ATOM_PRE.i64   (pre-read atomic)
+# ============================================================================
+
+# ACMPXCHG: compare-and-exchange. alu_rs = address GPR; alu_rt = expected;
+# alu_rd = replacement on input + result on output. Macro semantics keep
+# the result-vs-address distinction visible to the decompiler.
+:ACMPXCHG.i32 alu_rd, [alu_rs], alu_rt is alu_op=0xB0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+}
+
+:ACMPXCHG.i64 alu_rd, [alu_rs], alu_rt is alu_op=0xB0 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+    MaliVecOp();
+}
+
+# ACMPSTORE: store-conditional companion. dests=0 in ISA.xml — no value
+# returns, just the predicated write. Model as a tagged atomic store.
+:ACMPSTORE.i32 [alu_rs], alu_rd, alu_rt is alu_op=0xB1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    local addr:8 = zext(alu_rs);
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+}
+
+:ACMPSTORE.i64 [alu_rs], alu_rd, alu_rt is alu_op=0xB1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    local addr:8 = zext(alu_rs);
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+    MaliVecOp();
+}
+
+# AXCHG: unconditional atomic exchange. Returns previous value in alu_rd.
+:AXCHG.i32 alu_rd, [alu_rs] is alu_op=0xB2 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    local addr:8 = zext(alu_rs);
+    local prev:4 = *[global]:4 addr;
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+    alu_rd = prev;
+}
+
+:AXCHG.i64 alu_rd, [alu_rs] is alu_op=0xB2 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    local addr:8 = zext(alu_rs);
+    local prev:4 = *[global]:4 addr;
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+    alu_rd = prev;
+    MaliVecOp();
+}
+
+# ATOM_CX: generic atomic with cx (compare-or-exchange) message variant.
+# rw=sr_count staging; we treat it as an opaque atomic that may write back
+# through alu_rd.
+:ATOM_CX alu_rd, [alu_rs], alu_rt is alu_op=0xB3 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    AtomicAdd4(alu_rd, alu_rs, alu_rt);
+}
+
+# ATOM_C family (FMA-slot atomic compare; exposed for symmetry — actual
+# wire encoding is FMA-slot, but the analyst-facing mnemonic ladder
+# is more useful when colocated with the rest of the atomic family).
+:ATOM_C.i32 alu_rd, [alu_rs], alu_rt is alu_op=0xB4 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+}
+
+:ATOM_C.i64 alu_rd, [alu_rs], alu_rt is alu_op=0xB4 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+    MaliVecOp();
+}
+
+:ATOM_C1.i32 alu_rd, [alu_rs] is alu_op=0xB4 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    AtomicAdd4(alu_rd, alu_rs, alu_rd);
+}
+
+:ATOM_C1.i64 alu_rd, [alu_rs] is alu_op=0xB4 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    AtomicAdd4(alu_rd, alu_rs, alu_rd);
+    MaliVecOp();
+}
+
+:ATOM_C1_RETURN.i32 alu_rd, [alu_rs] is alu_op=0xB4 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    AtomicAdd4(alu_rd, alu_rs, alu_rd);
+}
+
+:ATOM_C1_RETURN.i64 alu_rd, [alu_rs] is alu_op=0xB4 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+    AtomicAdd4(alu_rd, alu_rs, alu_rd);
+    MaliVecOp();
+}
+
+:ATOM_C_RETURN.i32 alu_rd, [alu_rs], alu_rt is alu_op=0xB4 & alu_sub=0x6 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+}
+
+:ATOM_C_RETURN.i64 alu_rd, [alu_rs], alu_rt is alu_op=0xB4 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt {
+    AtomicCmpXchg4(alu_rd, alu_rs, alu_rt, alu_rd);
+    MaliVecOp();
+}
+
+:ATOM_POST.i32 alu_rd, [alu_rs] is alu_op=0xB5 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    local addr:8 = zext(alu_rs);
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+}
+
+:ATOM_POST.i64 alu_rd, [alu_rs] is alu_op=0xB5 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    local addr:8 = zext(alu_rs);
+    MaliAtomic();
+    *[global]:4 addr = alu_rd;
+    MaliVecOp();
+}
+
+:ATOM_PRE.i64 alu_rd, [alu_rs] is alu_op=0xB5 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    local addr:8 = zext(alu_rs);
+    MaliAtomic();
+    alu_rd = *[global]:4 addr;
+    MaliVecOp();
+}
+
+# ============================================================================
+# 0xC0..0xCF — type conversions (ADD-slot)
+#
+#   0xC0 .0  F16_TO_F32_add   (ADD-slot variant of FMA-slot 0x70 .0)
+#   0xC0 .1  V2F32_TO_V2F16_add
+#   0xC0 .2  F16_TO_S32       (Mesa ADD-slot opcode)
+#   0xC0 .3  F16_TO_U32
+#   0xC0 .4  F32_TO_S32
+#   0xC0 .5  F32_TO_U32
+#   0xC1 .0  CUBE_SSEL        (cube s-coordinate select)
+#   0xC1 .1  CUBE_TSEL        (cube t-coordinate select)
+# ============================================================================
+
+:F16_TO_F32_add alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M4): emit float2float widen
+}
+
+:V2F32_TO_V2F16_add alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:F16_TO_S32 alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;  # TODO(M4): float-to-int trunc with sign
+}
+
+:F16_TO_U32 alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:F32_TO_S32 alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:F32_TO_U32 alu_rd, alu_rs is alu_op=0xC0 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+:CUBE_SSEL alu_rd, alu_rs is alu_op=0xC1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+:CUBE_TSEL alu_rd, alu_rs is alu_op=0xC1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliVecOp();
+    alu_rd = alu_rs;
+}

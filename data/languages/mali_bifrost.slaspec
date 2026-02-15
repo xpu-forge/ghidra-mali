@@ -1,21 +1,23 @@
 # ============================================================================
 # ARM Mali Bifrost (Mali-G31/G51/G52/G71/G72/G76) — SLEIGH spec
 #
-# Status: M1 (scalar slot subset). Bifrost is clause-organized: shader
-# programs are grouped into 128-byte clauses each holding several
+# Status: M3 (ADD slot + memory ops). Bifrost is clause-organized:
+# shader programs are grouped into 128-byte clauses each holding several
 # FMA + ADD tuples plus message-passing slots, with staging registers
-# latching intermediate results inside the clause. The full tuple
-# bit-stripe decoding is M2 work; M1 exposes a documentation-only
-# clause file plus a small set of FMA-slot and ADD-slot mnemonics
-# whose names match Mesa's bi_opcodes.h.in but whose bit layout is
-# explicitly UNVALIDATED.
+# latching intermediate results inside the clause. M3 expands the
+# mnemonic surface to cover both the FMA and ADD slots and the full
+# LOAD/STORE/atomic memory family using a synthetic 32-bit token layout;
+# real on-the-wire bit-stripe unpacking is M4 / M5 work, gated on a
+# captured shader corpus and a clause-state context register.
 #
 # Includes:
-#   mali_base.sinc    — address spaces, registers, pcodeops, instr32 token
-#   mali_clause.sinc  — Bifrost clause structure (documentation only in M1)
-#   mali_alu.sinc     — FMA-slot scalar ALU constructors
-#   mali_flow.sinc    — ADD-slot BRANCH constructors
-#   mali_memory.sinc  — placeholder
+#   mali_base.sinc    — address spaces, registers, pcodeops, tokens,
+#                       pointer-extension macros for memory ops
+#   mali_clause.sinc  — Bifrost clause structure (documentation only)
+#   mali_alu.sinc     — FMA-slot scalar ALU constructors (M2)
+#   mali_add.sinc     — ADD-slot ALU / special / atomic / convert (M3)
+#   mali_flow.sinc    — BRANCH family + JUMP (M3)
+#   mali_memory.sinc  — LOAD / STORE / tile-local / varying / attr (M3)
 #   mali_vector.sinc  — placeholder
 #   mali_misc.sinc    — unk_bundle catch-all
 # ============================================================================
@@ -24,6 +26,7 @@
 @include "mali_clause.sinc"
 @include "mali_alu.sinc"
 @include "mali_flow.sinc"
+@include "mali_add.sinc"
 @include "mali_memory.sinc"
 @include "mali_vector.sinc"
 @include "mali_misc.sinc"

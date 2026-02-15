@@ -78,3 +78,97 @@ opcode_hex,opcode_dec,mnemonic,category,operands,description,source
 0x800,2048,BRANCH.uncond,flow,target,Unconditional branch (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCH
 0x810,2064,BRANCH.zero,flow,"Rs, target",Branch if zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHZ
 0x820,2080,BRANCH.nzero,flow,"Rs, target",Branch if non-zero (ADD-slot),UNVALIDATED-MesaBifrost-BI_OPCODE_BRANCHNZ
+0x830,2096,BRANCH.eq,flow,"Rs, Rt, target",Branch if equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_i32
+0x831,2097,BRANCH.ne,flow,"Rs, Rt, target",Branch if not equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_i32
+0x832,2098,BRANCH.lt,flow,"Rs, Rt, target",Branch if signed less-than (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_s32
+0x833,2099,BRANCH.le,flow,"Rs, Rt, target",Branch if signed less-equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_s32
+0x834,2100,BRANCH.gt,flow,"Rs, Rt, target",Branch if signed greater-than (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_s32
+0x835,2101,BRANCH.ge,flow,"Rs, Rt, target",Branch if signed greater-equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_s32
+0x836,2102,BRANCH.ult,flow,"Rs, Rt, target",Branch if unsigned less-than (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_u32
+0x837,2103,BRANCH.uge,flow,"Rs, Rt, target",Branch if unsigned greater-equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_u32
+0x840,2112,BRANCH.feq,flow,"Rs, Rt, target",Branch if float equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_f32
+0x841,2113,BRANCH.fne,flow,"Rs, Rt, target",Branch if float not-equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_f32
+0x842,2114,BRANCH.flt,flow,"Rs, Rt, target",Branch if float less-than (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_f32
+0x843,2115,BRANCH.fle,flow,"Rs, Rt, target",Branch if float less-equal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_f32
+0x880,2176,JUMP,flow,Rs,Unconditional indirect jump (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-JUMP
+0x881,2177,JUMP_EX,flow,Rs,Extended unconditional indirect jump (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-JUMP_EX
+0x900,2304,FADD.f32_add,float,"alu_rd, alu_rs, alu_rt",Float add (ADD-slot dual),UNVALIDATED-MesaBifrost-ISA.xml-FADD_f32_add
+0x901,2305,FADD.v2f16_add,float,"alu_rd, alu_rs, alu_rt",SIMD half-precision float add (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FADD_v2f16_add
+0x902,2306,FADD_RSCALE.f32,float,"alu_rd, alu_rs, alu_rt",Right-scaled float add (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FADD_RSCALE_f32
+0x910,2320,FMUL.f32_add,float,"alu_rd, alu_rs, alu_rt",Float multiply (ADD-slot dual),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_f32_add
+0x911,2321,FMUL.v2f16_add,float,"alu_rd, alu_rs, alu_rt",SIMD half-precision float multiply (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMUL_v2f16_add
+0x920,2336,FMAX.f32,float,"alu_rd, alu_rs, alu_rt",Float maximum (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMAX_f32
+0x921,2337,FMAX.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD float maximum (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMAX_v2f16
+0x922,2338,FMIN.f32,float,"alu_rd, alu_rs, alu_rt",Float minimum (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMIN_f32
+0x923,2339,FMIN.v2f16,float,"alu_rd, alu_rs, alu_rt",SIMD float minimum (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FMIN_v2f16
+0x930,2352,FCMP.f32_add,float,"alu_rd, alu_rs, alu_rt",Float compare (ADD-slot dual),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_f32_add
+0x931,2353,FCMP.v2f16_add,float,"alu_rd, alu_rs, alu_rt",SIMD float compare (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FCMP_v2f16_add
+0x940,2368,FROUND.f32_add,float,"alu_rd, alu_rs",Float round-to-integer (ADD-slot dual),UNVALIDATED-MesaBifrost-ISA.xml-FROUND_f32_add
+0x941,2369,FROUND.v2f16_add,float,"alu_rd, alu_rs",SIMD float round-to-integer (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FROUND_v2f16_add
+0x950,2384,FRCP.f32,float,"alu_rd, alu_rs",Float reciprocal (ADD-slot math unit),UNVALIDATED-MesaBifrost-ISA.xml-FRCP_f32
+0x951,2385,FRCP.f16,float,"alu_rd, alu_rs",Half-precision reciprocal (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FRCP_f16
+0x952,2386,FRSQ.f32,float,"alu_rd, alu_rs",Float reciprocal-sqrt (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FRSQ_f32
+0x953,2387,FRSQ.f16,float,"alu_rd, alu_rs",Half-precision reciprocal-sqrt (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FRSQ_f16
+0x960,2400,FEXP.f32,float,"alu_rd, alu_rs",Float exp2 (ADD-slot math unit),UNVALIDATED-MesaBifrost-ISA.xml-FEXP_f32
+0x961,2401,FLOGD.f32,float,"alu_rd, alu_rs",Float log2-difference helper (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FLOGD_f32
+0x962,2402,FLOG_TABLE.f32,float,"alu_rd, alu_rs",Float log2 table-lookup (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FLOG_TABLE_f32
+0x963,2403,FPCLASS.f32,float,"alu_rd, alu_rs",Float class predicate (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-FPCLASS_f32
+0x970,2416,CLPER.i32,alu,"alu_rd, alu_rs, alu_rt",Cross-lane permute (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-CLPER_i32
+0x971,2417,CLPER_OLD.i32,alu,"alu_rd, alu_rs, alu_rt",Legacy cross-lane permute (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-CLPER_OLD_i32
+0x972,2418,CUBEFACE2,alu,"alu_rd, alu_rs",Cube-map face selection helper (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-CUBEFACE2
+0xA00,2560,NOP_ADD,misc,,No operation (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-NOP_add
+0xA01,2561,BARRIER,misc,,Workgroup barrier (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BARRIER
+0xA02,2562,ATEST,misc,Rs,Alpha test message (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATEST
+0xA03,2563,DISCARD.f32,misc,Rs,Fragment discard (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-DISCARD_f32
+0xA04,2564,DOORBELL,misc,,Job-management doorbell (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-DOORBELL
+0xA05,2565,EUREKA,misc,,Job-management completion (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-EUREKA
+0xA10,2576,BLEND,misc,Rs,Tile-buffer blend message (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BLEND
+0xA11,2577,BRANCH_DIVERG,flow,target,Divergent-thread branch (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_DIVERG
+0xA12,2578,BRANCH_NO_DIVERG,flow,target,Uniform-thread branch (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-BRANCH_NO_DIVERG
+0xB00,2816,ACMPXCHG.i32,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare-exchange i32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ACMPXCHG_i32
+0xB01,2817,ACMPXCHG.i64,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare-exchange i64 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ACMPXCHG_i64
+0xB10,2832,ACMPSTORE.i32,atomic,"[alu_rs], alu_rd, alu_rt",Atomic compare-store i32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ACMPSTORE_i32
+0xB11,2833,ACMPSTORE.i64,atomic,"[alu_rs], alu_rd, alu_rt",Atomic compare-store i64 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ACMPSTORE_i64
+0xB20,2848,AXCHG.i32,atomic,"alu_rd, [alu_rs]",Atomic exchange i32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-AXCHG_i32
+0xB21,2849,AXCHG.i64,atomic,"alu_rd, [alu_rs]",Atomic exchange i64 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-AXCHG_i64
+0xB30,2864,ATOM_CX,atomic,"alu_rd, [alu_rs], alu_rt",Generic atomic with cx variant (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_CX
+0xB40,2880,ATOM_C.i32,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare i32 (FMA-slot symmetry),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C_i32
+0xB41,2881,ATOM_C.i64,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare i64 (FMA-slot symmetry),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C_i64
+0xB42,2882,ATOM_C1.i32,atomic,"alu_rd, [alu_rs]",Atomic compare-1 i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C1_i32
+0xB43,2883,ATOM_C1.i64,atomic,"alu_rd, [alu_rs]",Atomic compare-1 i64 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C1_i64
+0xB44,2884,ATOM_C1_RETURN.i32,atomic,"alu_rd, [alu_rs]",Atomic compare-1 returning i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C1_RETURN_i32
+0xB45,2885,ATOM_C1_RETURN.i64,atomic,"alu_rd, [alu_rs]",Atomic compare-1 returning i64 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C1_RETURN_i64
+0xB46,2886,ATOM_C_RETURN.i32,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare returning i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C_RETURN_i32
+0xB47,2887,ATOM_C_RETURN.i64,atomic,"alu_rd, [alu_rs], alu_rt",Atomic compare returning i64 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_C_RETURN_i64
+0xB50,2896,ATOM_POST.i32,atomic,"alu_rd, [alu_rs]",Deferred-write atomic i32 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_POST_i32
+0xB51,2897,ATOM_POST.i64,atomic,"alu_rd, [alu_rs]",Deferred-write atomic i64 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_POST_i64
+0xB52,2898,ATOM_PRE.i64,atomic,"alu_rd, [alu_rs]",Pre-read atomic i64 (FMA-slot),UNVALIDATED-MesaBifrost-ISA.xml-ATOM_PRE_i64
+0xC00,3072,F16_TO_F32_add,convert,"alu_rd, alu_rs",Widen f16 to f32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-F16_TO_F32_add
+0xC01,3073,V2F32_TO_V2F16_add,convert,"alu_rd, alu_rs",Narrow 2x f32 to 2x f16 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-V2F32_TO_V2F16_add
+0xC02,3074,F16_TO_S32,convert,"alu_rd, alu_rs",Convert f16 to s32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-F16_TO_S32
+0xC03,3075,F16_TO_U32,convert,"alu_rd, alu_rs",Convert f16 to u32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-F16_TO_U32
+0xC04,3076,F32_TO_S32,convert,"alu_rd, alu_rs",Convert f32 to s32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-F32_TO_S32
+0xC05,3077,F32_TO_U32,convert,"alu_rd, alu_rs",Convert f32 to u32 (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-F32_TO_U32
+0xC10,3088,CUBE_SSEL,convert,"alu_rd, alu_rs",Cube s-coord select (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-CUBE_SSEL
+0xC11,3089,CUBE_TSEL,convert,"alu_rd, alu_rs",Cube t-coord select (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-CUBE_TSEL
+0xD00,3328,LOAD.i8,memory,"alu_rd, [alu_rs]",Load 8-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i8
+0xD01,3329,LOAD.i16,memory,"alu_rd, [alu_rs]",Load 16-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i16
+0xD02,3330,LOAD.i32,memory,"alu_rd, [alu_rs]",Load 32-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i32
+0xD03,3331,LOAD.i64,memory,"alu_rd, [alu_rs]",Load 64-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i64
+0xD04,3332,LOAD.i96,memory,"alu_rd, [alu_rs]",Load 96-bit vec3 from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i96
+0xD05,3333,LOAD.i128,memory,"alu_rd, [alu_rs]",Load 128-bit vec4 from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i128
+0xD06,3334,LOAD.i24,memory,"alu_rd, [alu_rs]",Load 24-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i24
+0xD07,3335,LOAD.i48,memory,"alu_rd, [alu_rs]",Load 48-bit from global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LOAD_i48
+0xD82,3458,LD_TILE.i32,memory,"alu_rd, [alu_rs]",Load 32-bit from tile_local (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LD_TILE_i32
+0xD90,3472,LD_VAR,memory,"alu_rd, alu_rs",Varying load (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LD_VAR
+0xD91,3473,LD_VAR_FLAT.i32,memory,"alu_rd, alu_rs",Flat-shaded varying load (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LD_VAR_FLAT_i32
+0xDA0,3488,LD_ATTR,memory,"alu_rd, alu_rs",Vertex attribute fetch (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-LD_ATTR
+0xE00,3584,STORE.i8,memory,"[alu_rd], alu_rs",Store 8-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i8
+0xE01,3585,STORE.i16,memory,"[alu_rd], alu_rs",Store 16-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i16
+0xE02,3586,STORE.i32,memory,"[alu_rd], alu_rs",Store 32-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i32
+0xE03,3587,STORE.i64,memory,"[alu_rd], alu_rs",Store 64-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i64
+0xE04,3588,STORE.i96,memory,"[alu_rd], alu_rs",Store 96-bit vec3 to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i96
+0xE05,3589,STORE.i128,memory,"[alu_rd], alu_rs",Store 128-bit vec4 to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i128
+0xE06,3590,STORE.i24,memory,"[alu_rd], alu_rs",Store 24-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i24
+0xE07,3591,STORE.i48,memory,"[alu_rd], alu_rs",Store 48-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i48
+0xE82,3714,ST_TILE.i32,memory,"[alu_rd], alu_rs",Store 32-bit to tile_local (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ST_TILE_i32

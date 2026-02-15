@@ -51,3 +51,83 @@ target_imm26: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
 :BRANCH.nzero alu_rs, target_imm26 is alu_op=0x82 & alu_sub=0x0 & alu_rs & target_imm26 {
     if (alu_rs != 0) goto target_imm26;
 }
+
+# ----------------------------------------------------------------------------
+# BRANCH.eq / .ne / .lt / .le / .gt / .ge  Rs, Rt, target
+#   M3: two-operand compares (Bifrost BRANCH.{i32,u32,s32} family).
+#   Mesa exposes BRANCH.{i,s,u,f}{16,32} — we collapse the 16/32-bit
+#   width axis (both compile to identical SLEIGH semantics here) and
+#   expose signed vs unsigned via the `s<` / `<` operators. Float
+#   compares are emitted as a separate constructor pair (.f below)
+#   because SLEIGH requires the `f<` operator for float ordering.
+#
+#   alu_rt is the compare-RHS operand; target_imm26 is the branch
+#   offset. ISA.xml citation: BRANCH.i32 / BRANCH.s32 / BRANCH.u32
+#   / BRANCHC.i32 (BRANCHC encodes the `cmpf` modifier inline).
+# ----------------------------------------------------------------------------
+:BRANCH.eq alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x0 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs == alu_rt) goto target_imm26;
+}
+
+:BRANCH.ne alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x1 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs != alu_rt) goto target_imm26;
+}
+
+:BRANCH.lt alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x2 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs s< alu_rt) goto target_imm26;
+}
+
+:BRANCH.le alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x3 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs s<= alu_rt) goto target_imm26;
+}
+
+:BRANCH.gt alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x4 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs s> alu_rt) goto target_imm26;
+}
+
+:BRANCH.ge alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x5 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs s>= alu_rt) goto target_imm26;
+}
+
+:BRANCH.ult alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x6 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs < alu_rt) goto target_imm26;
+}
+
+:BRANCH.uge alu_rs, alu_rt, target_imm26 is alu_op=0x83 & alu_sub=0x7 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs >= alu_rt) goto target_imm26;
+}
+
+# Float-compare branches: Mesa BRANCH.f16 / BRANCH.f32 with the cmpf
+# modifier. We emit the f< / f== variants commonly seen in shipping
+# shaders; LE/GT/GE follow from operand commute or sign flip.
+:BRANCH.feq alu_rs, alu_rt, target_imm26 is alu_op=0x84 & alu_sub=0x0 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs f== alu_rt) goto target_imm26;
+}
+
+:BRANCH.fne alu_rs, alu_rt, target_imm26 is alu_op=0x84 & alu_sub=0x1 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs f!= alu_rt) goto target_imm26;
+}
+
+:BRANCH.flt alu_rs, alu_rt, target_imm26 is alu_op=0x84 & alu_sub=0x2 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs f< alu_rt) goto target_imm26;
+}
+
+:BRANCH.fle alu_rs, alu_rt, target_imm26 is alu_op=0x84 & alu_sub=0x3 & alu_rs & alu_rt & target_imm26 {
+    if (alu_rs f<= alu_rt) goto target_imm26;
+}
+
+# JUMP: unconditional register-indirect jump (Mesa ISA.xml `JUMP` row).
+# The target register holds an absolute clause index; for SLEIGH we
+# extend to 64 bits via the same zext idiom used by LOAD/STORE and emit
+# `goto [addr]` so Ghidra can follow it as an indirect transfer.
+:JUMP alu_rs is alu_op=0x88 & alu_sub=0x0 & alu_rs & alu_rd=0 & alu_rt=0 {
+    local target:8 = zext(alu_rs);
+    goto [target];
+}
+
+# JUMP_EX: extended JUMP (Mesa BI_OPCODE_JUMP_EX, FMA-slot pseudo-op for
+# clause-tail). Same semantics as JUMP in the SLEIGH model.
+:JUMP_EX alu_rs is alu_op=0x88 & alu_sub=0x1 & alu_rs & alu_rd=0 & alu_rt=0 {
+    local target:8 = zext(alu_rs);
+    goto [target];
+}
