@@ -1,0 +1,215 @@
+# ============================================================================
+# Mali 5th Gen / Immortalis (v12+ / G715/G720/G925) — extension constructors
+#
+# STATUS: SPECULATIVE / UNVALIDATED. Public reverse-engineering of the
+# 5th-Gen Mali shader ISA is sparse: as of the Mesa snapshot used here
+# (src/panfrost/compiler/bifrost/valhall/ISA.xml), no compiler-side
+# delta exists between v10 (Valhall G715) and v12 (Immortalis G720) —
+# the existing `bifrost/valhall` backend handles both. The
+# architectural changes for fifth-gen are publicly visible only on
+# the CSF (command stream frontend) / driver side:
+#
+#   - Register file widens from 96 (v10) to 128 (v12+)
+#   - Ray-tracing pipeline added (Vulkan VK_KHR_ray_query)
+#   - Deferred Vertex Shading (DVS) compositor changes
+#   - Variable-Rate Shading (VRS) extensions
+#
+# References (cited in docs/REFERENCES.md):
+#   - Mesa src/panfrost/genxml/decode_csf.c (`v12 has 128 registers`)
+#   - Mesa src/panfrost/model/pan_model.c   (FIFTHGEN_MODEL macro,
+#                                            G720/G725/G925 product IDs)
+#   - Mesa src/panfrost/vulkan/meson.build  (`fifthgen_archs = [12, 13, 14]`)
+#   - Panthor kernel driver (drivers/gpu/drm/panthor/)
+#   - Vulkan/Panfrost ray-tracing extension threads (not yet upstream)
+#
+# This file inherits the full Valhall constructor set via @include of
+# mali_valhall.sinc (the slaspec arranges it). On top of that we add
+# Gen5-flavoured intrinsic constructors keyed off opcode-group 0xF0..0xF7
+# (a region not used by mali_valhall.sinc, mali_memory.sinc, or
+# mali_alu.sinc / mali_add.sinc / mali_flow.sinc). Every constructor
+# here is UNVALIDATED and is intended as a recogniser for downstream
+# analysis scripts; semantics are tagged with the new MaliRayTrace and
+# MaliMatrixOp pcodeops so analysts can find the call sites even
+# without a confirmed bit layout.
+#
+# Opcode-group layout (alu_op high byte, Gen5 extension namespace):
+#
+#   0xF0 .0..7  RT_*           (ray-tracing intrinsics)
+#   0xF1 .0..3  MMA_*          (matrix multiply-accumulate; Immortalis tensor)
+#   0xF2 .0..3  VRS_*          (variable-rate shading helpers)
+#   0xF3 .0     DVS_EMIT       (deferred vertex shading emit)
+#   0xF4 .0..1  EXT_REG_*      (extended register-file access for v12+ 128-reg)
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# 0xF0 — Ray-tracing intrinsics. These mnemonics are SPECULATIVE; Panfrost
+# / Panthor have not landed a publicly-documented ray-trace shader ISA
+# delta. Names follow the Vulkan VK_KHR_ray_query / VK_KHR_acceleration_
+# structure semantic surface that Immortalis is known to implement.
+# All are tagged with the MaliRayTrace pcodeop so downstream analysis
+# can locate the call site even with placeholder semantics.
+# ----------------------------------------------------------------------------
+
+# UNVALIDATED: RT_TRACE — fire a ray against the bound BVH; result lands
+# in (Rd, Rd+1, Rd+2) per Vulkan TraceRayKHR semantics.
+:GEN5_RT_TRACE alu_rd, alu_rs, alu_rt is alu_op=0xF0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    MaliRayTrace();
+    alu_rd = alu_rs;
+    MaliVecOp();
+}
+
+# UNVALIDATED: RT_INTERSECT — ray-vs-AABB intersection test, returns t-hit
+# in Rd and {primitive_id, instance_id} in Rd+1.
+:GEN5_RT_INTERSECT alu_rd, alu_rs, alu_rt is alu_op=0xF0 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliRayTrace();
+    alu_rd = alu_rs;
+    MaliVecOp();
+}
+
+# UNVALIDATED: RT_QUERY_INIT — initialise a ray query object (rayQueryEXT)
+# in scratch staging registers. alu_rs/alu_rt hold origin/direction.
+:GEN5_RT_QUERY_INIT alu_rs, alu_rt is alu_op=0xF0 & alu_sub=0x2 & alu_rd=0 & alu_rs & alu_rt {
+    MaliRayTrace();
+    MaliVecOp();
+}
+
+# UNVALIDATED: RT_QUERY_PROCEED — rayQueryProceedEXT; advances the
+# traversal and returns a non-zero bool while candidate intersections
+# remain.
+:GEN5_RT_QUERY_PROCEED alu_rd, alu_rs is alu_op=0xF0 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliRayTrace();
+    alu_rd = zext(alu_rs);
+}
+
+# UNVALIDATED: RT_QUERY_CONFIRM — confirm the current candidate as a
+# committed hit.
+:GEN5_RT_QUERY_CONFIRM alu_rs is alu_op=0xF0 & alu_sub=0x4 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliRayTrace();
+}
+
+# UNVALIDATED: RT_QUERY_TERMINATE — abort the current ray query.
+:GEN5_RT_QUERY_TERMINATE alu_rs is alu_op=0xF0 & alu_sub=0x5 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliRayTrace();
+}
+
+# UNVALIDATED: RT_LOAD_BVH — load BVH node pointer (root or child) into Rd.
+:GEN5_RT_LOAD_BVH alu_rd, alu_rs is alu_op=0xF0 & alu_sub=0x6 & alu_rd & alu_rs & alu_rt=0 {
+    MaliRayTrace();
+    LoadGlobal4(alu_rd, alu_rs);
+    MaliVecOp();
+}
+
+# UNVALIDATED: RT_HIT_ATTR — extract hit attribute fields (barycentrics,
+# t-value, primitive index) from the staging registers.
+:GEN5_RT_HIT_ATTR alu_rd, alu_rs is alu_op=0xF0 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt=0 {
+    MaliRayTrace();
+    alu_rd = alu_rs;
+}
+
+# ----------------------------------------------------------------------------
+# 0xF1 — Matrix-multiply-accumulate (Immortalis tensor extensions).
+#
+# Public information about a Mali tensor unit is limited; the Immortalis
+# product page mentions "AI ML acceleration" but the shader-visible
+# encoding is not in Mesa. We expose a SPECULATIVE family of MMA_* ops
+# that mirror the surface analysts encounter in Adreno / RDNA / RTX
+# disassembly so cross-vendor scripts can pivot.
+# ----------------------------------------------------------------------------
+
+# UNVALIDATED: MMA.f16 — 16x16 fp16 matrix multiply-accumulate into f16
+# tile. Operand mapping is highly speculative.
+:GEN5_MMA.f16 alu_rd, alu_rs, alu_rt is alu_op=0xF1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+    MaliMatrixOp();
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
+    MaliVecOp();
+}
+
+# UNVALIDATED: MMA.bf16 — bfloat16 variant of MMA.
+:GEN5_MMA.bf16 alu_rd, alu_rs, alu_rt is alu_op=0xF1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+    MaliMatrixOp();
+    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
+    MaliVecOp();
+}
+
+# UNVALIDATED: MMA.s8 — 8-bit integer MMA, common in INT8 inference paths.
+:GEN5_MMA.s8 alu_rd, alu_rs, alu_rt is alu_op=0xF1 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
+    MaliMatrixOp();
+    alu_rd = (alu_rs * alu_rt) + alu_rd;
+    MaliVecOp();
+}
+
+# UNVALIDATED: MMA.u8 — unsigned 8-bit MMA companion.
+:GEN5_MMA.u8 alu_rd, alu_rs, alu_rt is alu_op=0xF1 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
+    MaliMatrixOp();
+    alu_rd = (alu_rs * alu_rt) + alu_rd;
+    MaliVecOp();
+}
+
+# ----------------------------------------------------------------------------
+# 0xF2 — Variable-Rate Shading helpers. VRS is a 5th-Gen pipeline feature
+# that lets fragment shaders sample at coarser-than-pixel rates and
+# replicate / blend the result. The shader-side mnemonics below are
+# SPECULATIVE.
+# ----------------------------------------------------------------------------
+
+# UNVALIDATED: VRS_RATE — query the active shading rate (coarse 1x1/2x1/etc.)
+:GEN5_VRS_RATE alu_rd is alu_op=0xF2 & alu_sub=0x0 & alu_rd & alu_rs=0 & alu_rt=0 {
+    MaliMessage();
+    alu_rd = 0;
+}
+
+# UNVALIDATED: VRS_REPLICATE — duplicate a fragment result across the rate
+# block.
+:GEN5_VRS_REPLICATE alu_rd, alu_rs is alu_op=0xF2 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    MaliMessage();
+    MaliVecOp();
+    alu_rd = alu_rs;
+}
+
+# UNVALIDATED: VRS_DERIV — derivative at the active rate (replaces dFdx
+# / dFdy when VRS is active).
+:GEN5_VRS_DERIV alu_rd, alu_rs is alu_op=0xF2 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+    MaliMessage();
+    alu_rd = alu_rs;
+}
+
+# UNVALIDATED: VRS_LOOKUP — sample-rate lookup from the per-region rate
+# image.
+:GEN5_VRS_LOOKUP alu_rd, alu_rs is alu_op=0xF2 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+    MaliMessage();
+    LoadGlobal4(alu_rd, alu_rs);
+}
+
+# ----------------------------------------------------------------------------
+# 0xF3 — Deferred Vertex Shading helper. Immortalis ships a redesigned
+# DVS pipeline; the shader-visible mnemonic that signals "publish vertex
+# attributes to the binning/parameter buffer" is SPECULATIVE.
+# ----------------------------------------------------------------------------
+
+# UNVALIDATED: DVS_EMIT — emit transformed-vertex bundle to the parameter
+# buffer. Reads vertex registers (alu_rs base) and writes via a message.
+:GEN5_DVS_EMIT alu_rs is alu_op=0xF3 & alu_sub=0x0 & alu_rd=0 & alu_rs & alu_rt=0 {
+    MaliMessage();
+    MaliVecOp();
+}
+
+# ----------------------------------------------------------------------------
+# 0xF4 — Extended register-file access. v12+ Immortalis widens the
+# architectural register file from 96 to 128 entries. Most accesses
+# still use r0..r63, but staging-register-pair forms grow new
+# encodings. UNVALIDATED.
+# ----------------------------------------------------------------------------
+
+# UNVALIDATED: EXT_REG_MOV — move from the extended register space (r64+).
+# We model it as a plain copy because the extended-reg view is
+# rendered as the same flat r0..r63 file in mali_base.sinc until
+# Phase 7 grows a second register attach for r64..r127.
+:GEN5_EXT_REG_MOV alu_rd, alu_rs is alu_op=0xF4 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+}
+
+# UNVALIDATED: EXT_REG_WIDE — pair-form move; (Rd, Rd+1) <- (Rs, Rs+1).
+:GEN5_EXT_REG_WIDE alu_rd, alu_rs is alu_op=0xF4 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+    alu_rd = alu_rs;
+    MaliVecOp();
+}

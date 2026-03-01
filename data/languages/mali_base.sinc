@@ -134,6 +134,7 @@ define pcodeop MaliAtomic;          # atomic op against tile_local / global
 define pcodeop MaliBarrier;         # workgroup / subgroup barrier
 define pcodeop MaliMessage;         # generic message-passing slot (Valhall)
 define pcodeop MaliRayTrace;        # ray tracing unit op (5th Gen / Immortalis)
+define pcodeop MaliMatrixOp;        # matrix multiply-accumulate (5th Gen tensor)
 define pcodeop MaliWait;            # wait on slot / counter (Valhall)
 define pcodeop MaliSlotDep;         # Bifrost slot dependency / staging latch
 

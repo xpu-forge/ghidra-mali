@@ -1,22 +1,35 @@
 # ============================================================================
 # ARM Mali 5th Gen / Immortalis (G715/G720/G925) — SLEIGH spec
 #
-# Status: SKELETON. 5th-Gen / Immortalis appears to evolve Valhall (ray
-# tracing units, deferred vertex shading, ARMv9-era GPU IP) rather than
-# start fresh, but the ISA delta is not publicly documented. The Panthor
-# Linux DRM driver covers the CSF (command stream frontend) side; shader
-# ISA changes — if any — will surface in Panfrost's Valhall backend or
-# in future ARM disclosures. M1 leaves Gen5 at the placeholder
-# `unk_bundle` level.
+# Status: Phase 6. 5th-Gen / Immortalis evolves Valhall (ray tracing
+# units, deferred vertex shading, ARMv9-era GPU IP, register file
+# widened from 96 to 128) rather than introducing a brand-new ISA. As
+# of the Mesa snapshot used for Phase 6, the
+# `src/panfrost/compiler/bifrost/valhall` backend handles both v10 and
+# v12+ silicon without compiler-side mnemonic deltas — the shader ISA
+# changes for 5th Gen are not in upstream Mesa.
+#
+# This slaspec therefore inherits the entire Valhall constructor set
+# via `@include "mali_valhall.sinc"` and layers SPECULATIVE 5th-Gen
+# extension mnemonics (ray-trace intrinsics, matrix-multiply-accumulate,
+# variable-rate shading, deferred vertex shading, extended register
+# file) on top via `mali_gen5.sinc`. Every Gen5-specific constructor
+# is tagged UNVALIDATED in its description; see docs/RISK_ASSESSMENT.md.
 #
 # Includes:
-#   mali_base.sinc    — address spaces, registers, pcodeops, instr32 token
-#   mali_memory.sinc  — placeholder
-#   mali_vector.sinc  — placeholder
-#   mali_misc.sinc    — unk_bundle catch-all
+#   mali_base.sinc      — address spaces, registers, pcodeops, tokens,
+#                         pointer-extension macros (MaliRayTrace,
+#                         MaliMatrixOp pcodeops defined here)
+#   mali_memory.sinc    — shared LOAD/STORE family
+#   mali_valhall.sinc   — full Valhall mnemonic set inherited verbatim
+#   mali_gen5.sinc      — Gen5/Immortalis extension constructors (Phase 6)
+#   mali_vector.sinc    — placeholder
+#   mali_misc.sinc      — unk_bundle catch-all
 # ============================================================================
 
 @include "mali_base.sinc"
 @include "mali_memory.sinc"
+@include "mali_valhall.sinc"
+@include "mali_gen5.sinc"
 @include "mali_vector.sinc"
 @include "mali_misc.sinc"
