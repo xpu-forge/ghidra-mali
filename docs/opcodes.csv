@@ -172,3 +172,191 @@ opcode_hex,opcode_dec,mnemonic,category,operands,description,source
 0xE06,3590,STORE.i24,memory,"[alu_rd], alu_rs",Store 24-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i24
 0xE07,3591,STORE.i48,memory,"[alu_rd], alu_rs",Store 48-bit to global (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-STORE_i48
 0xE82,3714,ST_TILE.i32,memory,"[alu_rd], alu_rs",Store 32-bit to tile_local (ADD-slot),UNVALIDATED-MesaBifrost-ISA.xml-ST_TILE_i32
+0x000,,VA_NOP,misc,,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_NOP
+0x010,,VA_MOV.i32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MOV_i32
+0x020,,VA_IADD_IMM.i32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_IMM_i32
+0x021,,VA_IADD_IMM.v2i16,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_IMM_v2i16
+0x022,,VA_IADD_IMM.v4i8,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_IMM_v4i8
+0x030,,VA_FADD_IMM.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FADD_IMM_f32
+0x031,,VA_FADD_IMM.v2f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FADD_IMM_v2f16
+0x100,,VA_IADD.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_s32
+0x101,,VA_IADD.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_u32
+0x102,,VA_IADD.s64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_s64
+0x103,,VA_IADD.u64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_u64
+0x104,,VA_IADD.v2s16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_v2s16
+0x107,,VA_IADD.v4u8,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IADD_v4u8
+0x110,,VA_ISUB.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ISUB_s32
+0x111,,VA_ISUB.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ISUB_u32
+0x112,,VA_ISUB.s64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ISUB_s64
+0x120,,VA_IMUL.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IMUL_i32
+0x121,,VA_IMUL.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IMUL_s32
+0x122,,VA_IMUL.v2i16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IMUL_v2i16
+0x124,,VA_IMUL.v4i8,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IMUL_v4i8
+0x125,,VA_IMULD.u64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IMULD_u64
+0x130,,VA_IABS.s32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IABS_s32
+0x131,,VA_IABS.v2s16,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IABS_v2s16
+0x132,,VA_IABS.v4s8,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IABS_v4s8
+0x140,,VA_HADD.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_HADD_s32
+0x141,,VA_HADD.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_HADD_u32
+0x200,,VA_FADD.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FADD_f32
+0x201,,VA_FADD.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FADD_v2f16
+0x202,,VA_FADD_LSCALE.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FADD_LSCALE_f32
+0x210,,VA_FMUL.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMUL_f32
+0x211,,VA_FMUL.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMUL_v2f16
+0x220,,VA_FMA.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMA_f32
+0x221,,VA_FMA.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMA_v2f16
+0x222,,VA_FMA_RSCALE.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMA_RSCALE_f32
+0x223,,VA_FMA_RSCALE.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMA_RSCALE_v2f16
+0x230,,VA_FMAX.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMAX_f32
+0x231,,VA_FMIN.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMIN_f32
+0x232,,VA_FMAX.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMAX_v2f16
+0x233,,VA_FMIN.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FMIN_v2f16
+0x240,,VA_LDEXP.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LDEXP_f32
+0x241,,VA_LDEXP.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LDEXP_v2f16
+0x300,,VA_ICMP_AND.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ICMP_AND_s32
+0x301,,VA_ICMP_AND.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ICMP_AND_u32
+0x302,,VA_ICMP_OR.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ICMP_OR_s32
+0x303,,VA_ICMP_OR.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ICMP_OR_u32
+0x304,,VA_ICMP_MULTI.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ICMP_MULTI_s32
+0x310,,VA_CSEL.s32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CSEL_s32
+0x311,,VA_CSEL.u32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CSEL_u32
+0x312,,VA_CSEL.f32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CSEL_f32
+0x313,,VA_CSEL.v2s16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CSEL_v2s16
+0x315,,VA_CSEL.v2f16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CSEL_v2f16
+0x320,,VA_MUX.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MUX_i32
+0x321,,VA_MUX.v2i16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MUX_v2i16
+0x322,,VA_MUX.v4i8,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MUX_v4i8
+0x400,,VA_FCMP_AND.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FCMP_AND_f32
+0x401,,VA_FCMP_AND.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FCMP_AND_v2f16
+0x402,,VA_FCMP_OR.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FCMP_OR_f32
+0x403,,VA_FCMP_OR.v2f16,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FCMP_OR_v2f16
+0x410,,VA_FROUND.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FROUND_f32
+0x411,,VA_FROUND.v2f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FROUND_v2f16
+0x420,,VA_FLUSH.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FLUSH_f32
+0x421,,VA_FLUSH.v2f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FLUSH_v2f16
+0x430,,VA_FPCLASS.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FPCLASS_f32
+0x431,,VA_FPCLASS.f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FPCLASS_f16
+0x500,,VA_LSHIFT_AND.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LSHIFT_AND_i32
+0x502,,VA_LSHIFT_OR.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LSHIFT_OR_i32
+0x503,,VA_LSHIFT_XOR.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LSHIFT_XOR_i32
+0x510,,VA_RSHIFT_AND.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_RSHIFT_AND_i32
+0x511,,VA_RSHIFT_OR.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_RSHIFT_OR_i32
+0x512,,VA_RSHIFT_XOR.i32,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_RSHIFT_XOR_i32
+0x520,,VA_BITREV.i32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BITREV_i32
+0x521,,VA_CLZ.u32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CLZ_u32
+0x522,,VA_POPCOUNT.i32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_POPCOUNT_i32
+0x523,,VA_NOT_OLD.i32,alu,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_NOT_OLD_i32
+0x530,,VA_MKVEC.v2i16,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MKVEC_v2i16
+0x531,,VA_MKVEC.v2i8,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_MKVEC_v2i8
+0x600,,VA_FRCP.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRCP_f32
+0x601,,VA_FRCP.f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRCP_f16
+0x602,,VA_FRCP_APPROX.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRCP_APPROX_f32
+0x610,,VA_FRSQ.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRSQ_f32
+0x611,,VA_FRSQ.f16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRSQ_f16
+0x612,,VA_FRSQ_APPROX.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FRSQ_APPROX_f32
+0x620,,VA_FEXP.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FEXP_f32
+0x621,,VA_FEXP_TABLE.u4,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FEXP_TABLE_u4
+0x630,,VA_FLOGD.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FLOGD_f32
+0x631,,VA_FLOG_TABLE.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FLOG_TABLE_f32
+0x640,,VA_FSIN_TABLE.u6,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FSIN_TABLE_u6
+0x641,,VA_FCOS_TABLE.u6,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FCOS_TABLE_u6
+0x642,,VA_FSINCOS_OFFSET.u6,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FSINCOS_OFFSET_u6
+0x643,,VA_FATAN_ASSIST.f32,float,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FATAN_ASSIST_f32
+0x650,,VA_FREXPE.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FREXPE_f32
+0x651,,VA_FREXPM.f32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_FREXPM_f32
+0x700,,VA_S8_TO_S32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_S8_TO_S32
+0x701,,VA_S16_TO_S32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_S16_TO_S32
+0x702,,VA_U8_TO_U32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_U8_TO_U32
+0x703,,VA_U16_TO_U32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_U16_TO_U32
+0x710,,VA_S8_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_S8_TO_F32
+0x711,,VA_S16_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_S16_TO_F32
+0x712,,VA_U8_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_U8_TO_F32
+0x713,,VA_U16_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_U16_TO_F32
+0x714,,VA_S32_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_S32_TO_F32
+0x715,,VA_U32_TO_F32,convert,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_U32_TO_F32
+0x720,,VA_F16_TO_F32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_F16_TO_F32
+0x721,,VA_F16_TO_S32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_F16_TO_S32
+0x722,,VA_F16_TO_U32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_F16_TO_U32
+0x723,,VA_F32_TO_S32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_F32_TO_S32
+0x724,,VA_F32_TO_U32,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_F32_TO_U32
+0x725,,VA_V2F32_TO_V2F16,float,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_V2F32_TO_V2F16
+0x800,,VA_BRANCHZ.eq,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_eq
+0x801,,VA_BRANCHZ.ne,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_ne
+0x802,,VA_BRANCHZ.lt,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_lt
+0x803,,VA_BRANCHZ.le,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_le
+0x804,,VA_BRANCHZ.gt,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_gt
+0x805,,VA_BRANCHZ.ge,flow,"alu_rs, va_target",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZ_ge
+0x810,,VA_BRANCHZI.eq,flow,"alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZI_eq
+0x811,,VA_BRANCHZI.ne,flow,"alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BRANCHZI_ne
+0x900,,VA_LD_VAR,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR
+0x901,,VA_LD_VAR_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_IMM
+0x902,,VA_LD_VAR_FLAT,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_FLAT
+0x903,,VA_LD_VAR_FLAT_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_FLAT_IMM
+0x904,,VA_LD_VAR_SPECIAL,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_SPECIAL
+0x911,,VA_LD_VAR_BUF.f32,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_BUF_f32
+0x913,,VA_LD_VAR_BUF_IMM.f32,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_BUF_IMM_f32
+0x914,,VA_LD_VAR_BUF_FLAT,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_VAR_BUF_FLAT
+0x920,,VA_LD_ATTR,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_ATTR
+0x921,,VA_LD_ATTR_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_ATTR_IMM
+0x922,,VA_LD_CVT,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_CVT
+0x923,,VA_LD_TILE,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_TILE
+0x924,,VA_LD_TEX,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_TEX
+0x925,,VA_LD_TEX_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_TEX_IMM
+0x926,,VA_LD_GCLK_U64,memory,alu_rd,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LD_GCLK_U64
+0x930,,VA_TEX_SINGLE,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_TEX_SINGLE
+0x931,,VA_TEX_FETCH,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_TEX_FETCH
+0x932,,VA_TEX_GATHER,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_TEX_GATHER
+0x933,,VA_TEX_GRADIENT,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_TEX_GRADIENT
+0x934,,VA_TEX_DUAL,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_TEX_DUAL
+0x940,,VA_VAR_TEX_SINGLE,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_VAR_TEX_SINGLE
+0x941,,VA_VAR_TEX_GATHER,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_VAR_TEX_GATHER
+0x942,,VA_VAR_TEX_GRADIENT,memory,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_VAR_TEX_GRADIENT
+0xA00,,VA_BARRIER,misc,,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BARRIER
+0xA01,,VA_ATEST,misc,alu_rs,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATEST
+0xA02,,VA_DISCARD.f32,misc,alu_rs,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_DISCARD_f32
+0xA03,,VA_BLEND,misc,alu_rs,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_BLEND
+0xA04,,VA_ZS_EMIT,misc,alu_rs,Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ZS_EMIT
+0xA05,,VA_ST_CVT,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ST_CVT
+0xA06,,VA_ST_TILE,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ST_TILE
+0xA07,,VA_WMASK,misc,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_WMASK
+0xA10,,VA_CUBE_SSEL,misc,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CUBE_SSEL
+0xA11,,VA_CUBE_TSEL,misc,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CUBE_TSEL
+0xA12,,VA_CUBEFACE1,misc,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CUBEFACE1
+0xA13,,VA_CUBEFACE2_V9,misc,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CUBEFACE2_V9
+0xA20,,VA_LEA_ATTR,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_ATTR
+0xA21,,VA_LEA_ATTR_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_ATTR_IMM
+0xA22,,VA_LEA_BUF,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_BUF
+0xA23,,VA_LEA_BUF_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_BUF_IMM
+0xA24,,VA_LEA_TEX,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_TEX
+0xA25,,VA_LEA_TEX_IMM,memory,"alu_rd, alu_rs",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_LEA_TEX_IMM
+0xA30,,VA_SEG_ADD.u64,misc,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_SEG_ADD_u64
+0xA31,,VA_SHADDX.s64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_SHADDX_s64
+0xA32,,VA_SHADDX.u64,alu,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_SHADDX_u64
+0xB00,,VA_ATOM.i32,atomic,"[alu_rs], alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM_i32
+0xB01,,VA_ATOM.i64,atomic,"[alu_rs], alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM_i64
+0xB10,,VA_ATOM_RETURN.i32,atomic,"alu_rd, [alu_rs], alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM_RETURN_i32
+0xB11,,VA_ATOM_RETURN.i64,atomic,"alu_rd, [alu_rs], alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM_RETURN_i64
+0xB20,,VA_ATOM1_RETURN.i32,atomic,"alu_rd, [alu_rs]",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM1_RETURN_i32
+0xB21,,VA_ATOM1_RETURN.i64,atomic,"alu_rd, [alu_rs]",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_ATOM1_RETURN_i64
+0xC00,,VA_CLPER.i32,misc,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_CLPER_i32
+0xC10,,VA_IDPADD.v4s8,misc,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IDPADD_v4s8
+0xC11,,VA_IDPADD.v4u8,misc,"alu_rd, alu_rs, alu_rt",Mali Valhall canonical mnemonic (Phase 6),UNVALIDATED-MesaValhall-ISA.xml-VA_IDPADD_v4u8
+0xF00,,GEN5_RT_TRACE,raytrace,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_TRACE
+0xF01,,GEN5_RT_INTERSECT,raytrace,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_INTERSECT
+0xF02,,GEN5_RT_QUERY_INIT,raytrace,"alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_QUERY_INIT
+0xF03,,GEN5_RT_QUERY_PROCEED,raytrace,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_QUERY_PROCEED
+0xF04,,GEN5_RT_QUERY_CONFIRM,raytrace,alu_rs,Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_QUERY_CONFIRM
+0xF05,,GEN5_RT_QUERY_TERMINATE,raytrace,alu_rs,Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_QUERY_TERMINATE
+0xF06,,GEN5_RT_LOAD_BVH,raytrace,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_LOAD_BVH
+0xF07,,GEN5_RT_HIT_ATTR,raytrace,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_RT_HIT_ATTR
+0xF10,,GEN5_MMA.f16,matrix,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_MMA_f16
+0xF11,,GEN5_MMA.bf16,matrix,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_MMA_bf16
+0xF12,,GEN5_MMA.s8,matrix,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_MMA_s8
+0xF13,,GEN5_MMA.u8,matrix,"alu_rd, alu_rs, alu_rt",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_MMA_u8
+0xF20,,GEN5_VRS_RATE,vrs,alu_rd,Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_VRS_RATE
+0xF21,,GEN5_VRS_REPLICATE,vrs,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_VRS_REPLICATE
+0xF22,,GEN5_VRS_DERIV,vrs,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_VRS_DERIV
+0xF23,,GEN5_VRS_LOOKUP,vrs,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_VRS_LOOKUP
+0xF30,,GEN5_DVS_EMIT,misc,alu_rs,Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_DVS_EMIT
+0xF40,,GEN5_EXT_REG_MOV,misc,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_EXT_REG_MOV
+0xF41,,GEN5_EXT_REG_WIDE,misc,"alu_rd, alu_rs",Mali Gen5 canonical mnemonic (Phase 6),SPECULATIVE-Gen5-ext-GEN5_EXT_REG_WIDE

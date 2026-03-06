@@ -47,6 +47,20 @@ Ghidra's sandboxed JVM environment.
 5. The M1 Bifrost constructors are explicitly labelled UNVALIDATED so
    downstream consumers know not to make safety-critical decisions on
    the disassembly until the bit layout is confirmed against Mesa.
+6. **Phase 6 Valhall** constructors are decoded through the shared
+   synthetic 32-bit `instr32_alu` token — the bit layout is NOT the
+   real 64-bit on-the-wire Valhall encoding. Mnemonics and operand
+   counts are faithful to Mesa `src/panfrost/compiler/bifrost/valhall/
+   ISA.xml`; bit patterns are placeholders. Use the Phase 6 disassembly
+   for mnemonic recognition and control-flow recovery, not for byte-
+   accurate patching or shader fuzzing.
+7. **Phase 6 Gen5 / Immortalis** constructors (RT_*, MMA.*, VRS_*,
+   DVS_EMIT, EXT_REG_*) are SPECULATIVE. As of the Mesa snapshot used
+   for Phase 6, no compiler-side delta exists between
+   Valhall v10 (G715) and Immortalis v12+ (G720) in upstream Mesa.
+   Every Gen5 extension constructor is intended as a recogniser for
+   downstream analysis scripts and is marked UNVALIDATED in its
+   description. Do not rely on Gen5 mnemonic semantics being accurate.
 
 ## Known limitations
 
@@ -55,3 +69,8 @@ Ghidra's sandboxed JVM environment.
 * No reference disassembler oracle is wired up locally — building
   `bifrost_disasm` from Mesa is documented in `DEVELOPMENT.md` but is
   out of scope for the in-repo CI.
+* Valhall: 64-bit on-the-wire bit unpacking is M7 work; the Phase 6
+  synthetic-token decode is analysis-grade only.
+* Gen5: all extension mnemonics are speculative and may be renamed or
+  removed when ARM / Panfrost publish authoritative ISA documentation.
+* Per-variant gap notes live in `docs/GAP_AUDIT.md`.

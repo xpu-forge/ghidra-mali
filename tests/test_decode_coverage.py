@@ -127,6 +127,73 @@ def test_ldefs_lists_four_variants():
         )
 
 
+# ---- Phase 6: Valhall + Gen5 expansion checks --------------------------
+
+def test_valhall_sinc_present_and_populated():
+    """Phase 6 introduced a dedicated mali_valhall.sinc with real
+    constructors lifted from Mesa's Valhall ISA.xml. The file must exist
+    and contain at least 100 :VA_* constructors (we ship ~169)."""
+    path = LANG_DIR / "mali_valhall.sinc"
+    assert path.exists(), f"Missing {path}"
+    text = path.read_text()
+    ctor_count = sum(1 for line in text.splitlines() if line.startswith(":VA_"))
+    assert ctor_count >= 100, (
+        f"Expected >= 100 Valhall constructors, found {ctor_count}"
+    )
+
+
+def test_gen5_sinc_present_and_populated():
+    """Phase 6 introduced a SPECULATIVE mali_gen5.sinc with RT / tensor /
+    VRS / DVS / extended-register intrinsics on top of the inherited
+    Valhall mnemonics."""
+    path = LANG_DIR / "mali_gen5.sinc"
+    assert path.exists(), f"Missing {path}"
+    text = path.read_text()
+    ctor_count = sum(1 for line in text.splitlines() if line.startswith(":GEN5_"))
+    assert ctor_count >= 15, (
+        f"Expected >= 15 Gen5 extension constructors, found {ctor_count}"
+    )
+
+
+def test_valhall_slaspec_includes_valhall_sinc():
+    """mali_valhall.slaspec must @include the new mali_valhall.sinc."""
+    text = (LANG_DIR / "mali_valhall.slaspec").read_text()
+    assert '@include "mali_valhall.sinc"' in text, (
+        "mali_valhall.slaspec is not @including mali_valhall.sinc"
+    )
+
+
+def test_gen5_slaspec_inherits_valhall_and_gen5():
+    """mali_gen5.slaspec must @include both mali_valhall.sinc (inherited
+    base) and mali_gen5.sinc (Gen5 extension layer)."""
+    text = (LANG_DIR / "mali_gen5.slaspec").read_text()
+    assert '@include "mali_valhall.sinc"' in text
+    assert '@include "mali_gen5.sinc"' in text
+
+
+def test_phase6_pcodeops_present():
+    """Phase 6 added MaliMatrixOp; MaliRayTrace was already declared."""
+    text = (LANG_DIR / "mali_base.sinc").read_text()
+    for op in ("MaliRayTrace", "MaliMatrixOp"):
+        assert f"define pcodeop {op};" in text, (
+            f"mali_base.sinc missing pcodeop: {op}"
+        )
+
+
+def test_opcodes_csv_has_valhall_and_gen5_entries():
+    """opcodes.csv was extended in Phase 6 with Valhall + Gen5 rows so
+    audit tooling can cite the entire mnemonic surface."""
+    mnemonics = _csv_mnemonics()
+    valhall_expected = {"VA_FADD.f32", "VA_FMA.f32", "VA_BRANCHZ.eq"}
+    gen5_expected = {"GEN5_RT_TRACE", "GEN5_MMA.f16"}
+    assert valhall_expected & mnemonics, (
+        f"opcodes.csv missing Valhall entries: {valhall_expected}"
+    )
+    assert gen5_expected & mnemonics, (
+        f"opcodes.csv missing Gen5 entries: {gen5_expected}"
+    )
+
+
 # ---- Optional script smoke tests ----------------------------------------
 
 def test_opcode_frequency_runs(corpus_dir):
