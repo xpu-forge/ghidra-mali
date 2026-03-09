@@ -79,6 +79,28 @@ define register offset=0x0040 size=4 [
 ];
 
 # ----------------------------------------------------------------------------
+# 64-bit register pair view — Valhall encodes 64-bit operands and staging
+# registers as even-aligned GPR pairs (Rd, Rd+1). The 8-byte overlay below
+# aliases the same physical offsets as r0..r63 so that constructors using
+# the pair attach get true 64-bit pcode semantics (FADD.f64, IADD.s64,
+# LD_PKA.i64 staging, etc.) instead of collapsing to the low half.
+#
+# Mesa reference: src/panfrost/compiler/bifrost/valhall/va_compiler.h and
+# va_pack.c — Valhall packs an N-bit source as ceil(N/32) consecutive
+# registers starting at an N/32-aligned base.
+# ----------------------------------------------------------------------------
+define register offset=0x0040 size=8 [
+    r0_1   r2_3   r4_5   r6_7
+    r8_9   r10_11 r12_13 r14_15
+    r16_17 r18_19 r20_21 r22_23
+    r24_25 r26_27 r28_29 r30_31
+    r32_33 r34_35 r36_37 r38_39
+    r40_41 r42_43 r44_45 r46_47
+    r48_49 r50_51 r52_53 r54_55
+    r56_57 r58_59 r60_61 r62_63
+];
+
+# ----------------------------------------------------------------------------
 # Vector / wide register views (texture results, varyings, tile-buffer
 # fetches). Mali is scalar-per-thread within a warp; "vector" here is
 # just the SLEIGH-level wider register slot used for multi-component
@@ -158,12 +180,18 @@ define token instr32(32)
 # their own ALU coverage).
 # ============================================================================
 define token instr32_alu(32)
-    alu_op    = (24,31)
-    alu_sub   = (20,23)
-    alu_rd    = (14,19)
-    alu_rs    = ( 8,13)
-    alu_rt    = ( 2, 7)
-    alu_imm26 = ( 0,25) signed
+    alu_op       = (24,31)
+    alu_sub      = (20,23)
+    alu_rd       = (14,19)
+    alu_rd_lo    = (14,14)
+    alu_rd_pair  = (15,19)
+    alu_rs       = ( 8,13)
+    alu_rs_lo    = ( 8, 8)
+    alu_rs_pair  = ( 9,13)
+    alu_rt       = ( 2, 7)
+    alu_rt_lo    = ( 2, 2)
+    alu_rt_pair  = ( 3, 7)
+    alu_imm26    = ( 0,25) signed
 ;
 
 attach variables [ alu_rd alu_rs alu_rt ] [
@@ -175,6 +203,21 @@ attach variables [ alu_rd alu_rs alu_rt ] [
     r40 r41 r42 r43 r44 r45 r46 r47
     r48 r49 r50 r51 r52 r53 r54 r55
     r56 r57 r58 r59 r60 r61 r62 r63
+];
+
+# Even-aligned pair attach for 64-bit operand semantics. The 5-bit pair
+# field encodes index P; the underlying GPR pair is (r{2P}, r{2P+1}).
+# Constructors must additionally gate `alu_*_lo=0` so the on-the-wire
+# even-alignment requirement is honoured (Mesa va_pack.c rule).
+attach variables [ alu_rd_pair alu_rs_pair alu_rt_pair ] [
+    r0_1   r2_3   r4_5   r6_7
+    r8_9   r10_11 r12_13 r14_15
+    r16_17 r18_19 r20_21 r22_23
+    r24_25 r26_27 r28_29 r30_31
+    r32_33 r34_35 r36_37 r38_39
+    r40_41 r42_43 r44_45 r46_47
+    r48_49 r50_51 r52_53 r54_55
+    r56_57 r58_59 r60_61 r62_63
 ];
 
 # ============================================================================

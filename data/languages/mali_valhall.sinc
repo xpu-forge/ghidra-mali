@@ -153,16 +153,16 @@
     alu_rd = alu_rs + alu_rt;
 }
 
-# 64-bit IADD lands in a GPR pair on the wire; M6 model writes only the
-# low half (alu_rd) — pair semantics are M7 work.
-:VA_IADD.s64 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs + alu_rt;
-    MaliVecOp();
+# 64-bit IADD lands in even-aligned GPR pairs on the wire. We gate on
+# alu_*_lo=0 so the disassembler enforces Valhall's pair-alignment rule
+# (Mesa va_pack.c) and emit true 64-bit pcode against the r{N}_{N+1}
+# overlay attach.
+:VA_IADD.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x10 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = alu_rs_pair + alu_rt_pair;
 }
 
-:VA_IADD.u64 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs + alu_rt;
-    MaliVecOp();
+:VA_IADD.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x10 & alu_sub=0x3 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = alu_rs_pair + alu_rt_pair;
 }
 
 :VA_IADD.v2s16 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
@@ -183,9 +183,12 @@
     alu_rd = alu_rs - alu_rt;
 }
 
-:VA_ISUB.s64 alu_rd, alu_rs, alu_rt is alu_op=0x11 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs - alu_rt;
-    MaliVecOp();
+:VA_ISUB.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x11 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = alu_rs_pair - alu_rt_pair;
+}
+
+:VA_ISUB.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x11 & alu_sub=0x3 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = alu_rs_pair - alu_rt_pair;
 }
 
 :VA_IMUL.i32 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
@@ -206,10 +209,9 @@
     alu_rd = alu_rs * alu_rt;
 }
 
-:VA_IMULD.u64 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt {
-    # 64-bit widening multiply lands in (Rd, Rd+1); model the low half.
-    alu_rd = alu_rs * alu_rt;
-    MaliVecOp();
+:VA_IMULD.u64 alu_rd_pair, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x5 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt {
+    # Widening unsigned multiply: 32-bit sources -> 64-bit dest pair.
+    alu_rd_pair = zext(alu_rs) * zext(alu_rt);
 }
 
 :VA_IABS.s32 alu_rd, alu_rs is alu_op=0x13 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
@@ -920,11 +922,10 @@ va_target: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
     LoadGlobal4(alu_rd, alu_rs);
 }
 
-:VA_LD_GCLK_U64 alu_rd is alu_op=0x92 & alu_sub=0x6 & alu_rd & alu_rs=0 & alu_rt=0 {
-    # Reads a 64-bit hardware clock counter; modeled as opaque pcodeop.
+:VA_LD_GCLK_U64 alu_rd_pair is alu_op=0x92 & alu_sub=0x6 & alu_rd_lo=0 & alu_rd_pair & alu_rs=0 & alu_rt=0 {
+    # Reads a 64-bit hardware clock counter into the (Rd, Rd+1) pair.
     MaliMessage();
-    alu_rd = 0;
-    MaliVecOp();
+    alu_rd_pair = 0;
 }
 
 :VA_TEX_SINGLE alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
@@ -1060,60 +1061,50 @@ va_target: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
     alu_rd = alu_rs;
 }
 
-# LEA_* — load effective address. Returns a 64-bit pointer in (Rd, Rd+1);
-# M6 collapses to Rd low half.
-:VA_LEA_ATTR alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
+# LEA_* — load effective address. Returns a 64-bit pointer in (Rd, Rd+1).
+# Source is a 32-bit attribute / buffer index.
+:VA_LEA_ATTR alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x0 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliAttribute();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_ATTR_IMM alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LEA_ATTR_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x1 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliAttribute();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_BUF alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LEA_BUF alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x2 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliMessage();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_BUF_IMM alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LEA_BUF_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x3 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliMessage();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_TEX alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LEA_TEX alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x4 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_TEX_IMM alu_rd, alu_rs is alu_op=0xA2 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LEA_TEX_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x5 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
     MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
+    alu_rd_pair = zext(alu_rs);
 }
 
 # Pointer arithmetic on segmented address spaces (Valhall SEG_ADD).
-# UNVALIDATED: the segment-base register is implicit on the wire; M6
-# treats the op as plain 64-bit add of the low halves.
-:VA_SEG_ADD.u64 alu_rd, alu_rs, alu_rt is alu_op=0xA3 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs + alu_rt;
-    MaliVecOp();
+# 64-bit on the wire: (Rd, Rd+1) <- (Rs, Rs+1) + (Rt, Rt+1).
+:VA_SEG_ADD.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x0 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = alu_rs_pair + alu_rt_pair;
 }
 
-:VA_SHADDX.s64 alu_rd, alu_rs, alu_rt is alu_op=0xA3 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs s>> 1) + alu_rt;
-    MaliVecOp();
+:VA_SHADDX.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x1 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = (alu_rs_pair s>> 1) + alu_rt_pair;
 }
 
-:VA_SHADDX.u64 alu_rd, alu_rs, alu_rt is alu_op=0xA3 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs >> 1) + alu_rt;
-    MaliVecOp();
+:VA_SHADDX.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
+    alu_rd_pair = (alu_rs_pair >> 1) + alu_rt_pair;
 }
 
 # ============================================================================
@@ -1133,11 +1124,11 @@ va_target: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
     *[global]:4 addr = alu_rt;
 }
 
-:VA_ATOM.i64 [alu_rs], alu_rt is alu_op=0xB0 & alu_sub=0x1 & alu_rd=0 & alu_rs & alu_rt {
-    local addr:8 = zext(alu_rs);
+:VA_ATOM.i64 [alu_rs_pair], alu_rt_pair is alu_op=0xB0 & alu_sub=0x1 & alu_rd=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rs_pair & alu_rt_pair {
+    # 64-bit atomic against a 64-bit (Rs, Rs+1) address with 64-bit value
+    # operand in (Rt, Rt+1). No return.
     MaliAtomic();
-    *[global]:4 addr = alu_rt;
-    MaliVecOp();
+    *[global]:8 alu_rs_pair = alu_rt_pair;
 }
 
 :VA_ATOM_RETURN.i32 alu_rd, [alu_rs], alu_rt is alu_op=0xB1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
