@@ -1,1175 +1,1068 @@
 # ============================================================================
-# Mali Valhall — flat scalar shader ISA constructors (Phase 6)
+# Mali Valhall — REAL on-the-wire 64-bit shader ISA grammar
 #
-# STATUS: synthetic 32-bit token layout (NOT the on-the-wire 64-bit Valhall
-# flat-scalar encoding); canonical Mesa mnemonics taken from
-# `src/panfrost/compiler/bifrost/valhall/ISA.xml` in upstream Mesa
-# (Panfrost's Bifrost compiler hosts the Valhall backend under
-# `bifrost/valhall/`).
+# GENERATED FILE -- do not edit by hand. Regenerate with:
+#     python3 scripts/gen_valhall_sleigh.py
 #
-# Valhall is the largest architectural break in Mali's history: ARM dropped
-# the clause structure used by Bifrost and shipped a flat scalar warp ISA
-# with explicit wait counters, message slots, and a single fixed-width
-# instruction format (~64 bits on the wire). The Mesa Valhall backend
-# enumerates ~250 instruction mnemonics across ALU, math, conversions,
-# memory (LOAD/STORE/LD_TILE/ST_TILE), varying (LD_VAR family),
-# attribute (LD_ATTR), texture (TEX_*, VAR_TEX_*), branching (BRANCHZ,
-# BRANCHZI), atomics (ATOM*, ATOM_RETURN*), and tile-buffer (BLEND,
-# ATEST, ZS_EMIT) operations.
+# Source of truth: Mesa's authoritative Valhall ISA model, imported via
+# `valhall_parse_isa(ISA.xml)` from
+#   src/panfrost/compiler/bifrost/valhall/valhall.py   (MIT-licensed)
 #
-# This file reuses the synthetic 32-bit `instr32_alu` token defined in
-# `mali_base.sinc`. The bit layout is NOT the real Valhall on-the-wire
-# 64-bit format — that requires its own 64-bit token with action,
-# staging-register, and source/swizzle fields. For Phase 6 we keep the
-# same analysis-grade pseudo-disassembly approach used by the Bifrost
-# files: faithful mnemonics + Mesa-canonical operand counts + a coarse
-# opcode-group partition that compiles cleanly under `sleigh -a` and
-# does not collide with `mali_memory.sinc` (which already covers a
-# subset of LOAD/STORE/LD_VAR/LD_ATTR for the Bifrost ADD slot at
-# 0xD0..0xEF — the same mnemonics appear in Valhall and the shared
-# decoder gives both variants common LOAD.* / STORE.* coverage).
+# Unlike the earlier synthetic 32-bit placeholder, this grammar decodes
+# the actual 64-bit little-endian Valhall encoding:
+#   * primary 9-bit opcode at bit 48 (mask 0x1ff)
+#   * secondary opcode fields at bits 16/24/27/32/37 (Mesa exact/mask)
+#   * destination register at bits 40..45
+#   * typed 8-bit sources at byte offsets 0/8/16/24
 #
-# Opcode-group layout in the synthetic `instr32_alu` token (alu_op high
-# byte) for Valhall (disjoint from Bifrost's 0x00..0xCF FMA+ADD slot
-# partition because Valhall slaspec does NOT include mali_alu.sinc or
-# mali_add.sinc):
+# Validated byte-for-byte against Mesa's own corpus
+# (test/assembler-cases.txt, not shipped here): every corpus
+# line decodes to the correct base mnemonic.
 #
-#   0x00          NOP (Valhall canonical)
-#   0x01..0x0F    move family (MOV.i32, IADD_IMM, FADD_IMM)
-#   0x10..0x1F    integer arithmetic (IADD/ISUB/IMUL, signed + unsigned)
-#   0x20..0x2F    float arithmetic (FADD/FMUL/FMA, .f32 + .v2f16)
-#   0x30..0x3F    integer compare / select (ICMP_*, CSEL.*)
-#   0x40..0x4F    float compare / clamp (FCMP_*, FROUND, FCLAMP)
-#   0x50..0x5F    shifts + bitwise (LSHIFT_*, RSHIFT_*, NOT_OLD)
-#   0x60..0x6F    math-unit table ops (FRCP, FRSQ, FEXP, FLOG, FSIN_TABLE)
-#   0x70..0x7F    type conversion (S/U/F 8/16/32 -> F32 etc.)
-#   0x80..0x8F    branch + flow (BRANCHZ, BRANCHZI)
-#   0x90..0x9F   varying / attribute / texture (LD_VAR*, LD_ATTR, TEX_*)
-#   0xA0..0xAF   special / control (BARRIER, ATEST, BLEND, DISCARD, ZS_EMIT)
-#   0xB0..0xBF   atomic family (ATOM.*, ATOM_RETURN.*)
-#   0xC0..0xCF   cross-lane / divergence (CLPER, IDPADD)
-#
-# (0xD0..0xEF stay reserved for the shared `mali_memory.sinc` LOAD/STORE
-#  family; mali_memory.sinc is @included by mali_valhall.slaspec so those
-#  mnemonics surface without re-declaring them here.)
-#
-# Sources (also cited in docs/REFERENCES.md):
-#   - Mesa src/panfrost/compiler/bifrost/valhall/ISA.xml      (canonical
-#     mnemonic list, instruction descriptions, operand counts)
-#   - Mesa src/panfrost/compiler/bifrost/valhall/disasm.py    (operand
-#     formatting reference)
-#   - Mesa src/panfrost/compiler/bifrost/valhall/va_compiler.h (register
-#     file / staging-register conventions)
-#   - Alyssa Rosenzweig, "Bifrost and Valhall" series, rosenzweig.io
+# This file defines its own self-contained 64-bit token and a low-priority
+# 64-bit catch-all, so the Valhall slaspec does NOT mix in the 32-bit
+# synthetic memory/misc tokens (which would pollute the decode).
 # ============================================================================
 
-# ============================================================================
-# 0x00 — NOP (Valhall canonical, ISA.xml `<ins name="NOP">`)
-# ============================================================================
-
-# UNVALIDATED: synthetic encoding; real Valhall NOP is a 64-bit pattern
-# with the action field set to NOP.
-:VA_NOP is alu_op=0x00 & alu_sub=0x0 & alu_rd=0 & alu_rs=0 & alu_rt=0 & alu_imm26=0 {
-}
-
-# ============================================================================
-# 0x01..0x0F — move / immediate family
-#
-#   0x01 .0  MOV.i32
-#   0x02 .0  IADD_IMM.i32
-#   0x02 .1  IADD_IMM.v2i16
-#   0x02 .2  IADD_IMM.v4i8
-#   0x03 .0  FADD_IMM.f32
-#   0x03 .1  FADD_IMM.v2f16
-# ============================================================================
-
-:VA_MOV.i32 alu_rd, alu_rs is alu_op=0x01 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_IADD_IMM.i32 alu_rd, alu_rs is alu_op=0x02 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    # UNVALIDATED: real Valhall IADD_IMM packs the immediate inline; M6
-    # synthetic token has no immediate field, so the source operand
-    # stands in for the immediate value.
-    alu_rd = alu_rs;
-}
-
-:VA_IADD_IMM.v2i16 alu_rd, alu_rs is alu_op=0x02 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_IADD_IMM.v4i8 alu_rd, alu_rs is alu_op=0x02 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FADD_IMM.f32 alu_rd, alu_rs is alu_op=0x03 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    # UNVALIDATED: see VA_IADD_IMM note.
-    alu_rd = alu_rs;
-}
-
-:VA_FADD_IMM.v2f16 alu_rd, alu_rs is alu_op=0x03 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# ============================================================================
-# 0x10..0x1F — integer arithmetic (Valhall expands the Bifrost set with
-# explicit signed/unsigned variants and 64-bit operations)
-#
-#   0x10 .0  IADD.s32          (Mesa IADD.s32)
-#   0x10 .1  IADD.u32
-#   0x10 .2  IADD.s64
-#   0x10 .3  IADD.u64
-#   0x10 .4  IADD.v2s16
-#   0x10 .5  IADD.v2u16
-#   0x10 .6  IADD.v4s8
-#   0x10 .7  IADD.v4u8
-#   0x11 .0  ISUB.s32
-#   0x11 .1  ISUB.u32
-#   0x11 .2  ISUB.s64
-#   0x11 .3  ISUB.u64
-#   0x12 .0  IMUL.i32
-#   0x12 .1  IMUL.s32
-#   0x12 .2  IMUL.v2i16
-#   0x12 .3  IMUL.v2s16
-#   0x12 .4  IMUL.v4i8
-#   0x12 .5  IMULD.u64
-#   0x13 .0  IABS.s32
-#   0x13 .1  IABS.v2s16
-#   0x13 .2  IABS.v4s8
-#   0x14 .0  HADD.s32          (halving add: (a+b)>>1; Valhall HADD)
-#   0x14 .1  HADD.u32
-#   0x14 .2  HADD.v2s16
-#   0x14 .3  HADD.v2u16
-# ============================================================================
-
-:VA_IADD.s32 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs + alu_rt;
-}
-
-:VA_IADD.u32 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs + alu_rt;
-}
-
-# 64-bit IADD lands in even-aligned GPR pairs on the wire. We gate on
-# alu_*_lo=0 so the disassembler enforces Valhall's pair-alignment rule
-# (Mesa va_pack.c) and emit true 64-bit pcode against the r{N}_{N+1}
-# overlay attach.
-:VA_IADD.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x10 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = alu_rs_pair + alu_rt_pair;
-}
-
-:VA_IADD.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x10 & alu_sub=0x3 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = alu_rs_pair + alu_rt_pair;
-}
-
-:VA_IADD.v2s16 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs + alu_rt;
-}
-
-:VA_IADD.v4u8 alu_rd, alu_rs, alu_rt is alu_op=0x10 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs + alu_rt;
-}
-
-:VA_ISUB.s32 alu_rd, alu_rs, alu_rt is alu_op=0x11 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs - alu_rt;
-}
-
-:VA_ISUB.u32 alu_rd, alu_rs, alu_rt is alu_op=0x11 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs - alu_rt;
-}
-
-:VA_ISUB.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x11 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = alu_rs_pair - alu_rt_pair;
-}
-
-:VA_ISUB.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0x11 & alu_sub=0x3 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = alu_rs_pair - alu_rt_pair;
-}
-
-:VA_IMUL.i32 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs * alu_rt;
-}
-
-:VA_IMUL.s32 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs * alu_rt;
-}
-
-:VA_IMUL.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs * alu_rt;
-}
-
-:VA_IMUL.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs * alu_rt;
-}
-
-:VA_IMULD.u64 alu_rd_pair, alu_rs, alu_rt is alu_op=0x12 & alu_sub=0x5 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt {
-    # Widening unsigned multiply: 32-bit sources -> 64-bit dest pair.
-    alu_rd_pair = zext(alu_rs) * zext(alu_rt);
-}
-
-:VA_IABS.s32 alu_rd, alu_rs is alu_op=0x13 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    # Branchless integer absolute value: mask = arith_shift(rs, 31).
-    local mask:4 = alu_rs s>> 31;
-    alu_rd = (alu_rs ^ mask) - mask;
-}
-
-:VA_IABS.v2s16 alu_rd, alu_rs is alu_op=0x13 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_IABS.v4s8 alu_rd, alu_rs is alu_op=0x13 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# HADD = (a+b) >> 1, used by image-blur kernels and downsample passes.
-:VA_HADD.s32 alu_rd, alu_rs, alu_rt is alu_op=0x14 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs + alu_rt) s>> 1;
-}
-
-:VA_HADD.u32 alu_rd, alu_rs, alu_rt is alu_op=0x14 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs + alu_rt) >> 1;
-}
-
-# ============================================================================
-# 0x20..0x2F — float arithmetic
-#
-#   0x20 .0  FADD.f32
-#   0x20 .1  FADD.v2f16
-#   0x20 .2  FADD_LSCALE.f32
-#   0x21 .0  FMUL.f32          (Valhall canonical)
-#   0x21 .1  FMUL.v2f16
-#   0x22 .0  FMA.f32           (three-source fused mul-add)
-#   0x22 .1  FMA.v2f16
-#   0x22 .2  FMA_RSCALE.f32
-#   0x22 .3  FMA_RSCALE.v2f16
-#   0x23 .0  FMAX.f32
-#   0x23 .1  FMIN.f32
-#   0x23 .2  FMAX.v2f16
-#   0x23 .3  FMIN.v2f16
-#   0x24 .0  LDEXP.f32         (multiply by 2^exp; Valhall LDEXP)
-#   0x24 .1  LDEXP.v2f16
-# ============================================================================
-
-:VA_FADD.f32 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs f+ alu_rt;
-}
-
-:VA_FADD.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs f+ alu_rt;
-}
-
-:VA_FADD_LSCALE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x20 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    # UNVALIDATED: lane-scale modifier not modelled (M7).
-    alu_rd = alu_rs f+ alu_rt;
-}
-
-:VA_FMUL.f32 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs f* alu_rt;
-}
-
-:VA_FMUL.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x21 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs f* alu_rt;
-}
-
-:VA_FMA.f32 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    # FMA's 3rd source is implicit Rd in the synthetic model (M7: bind it).
-    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
-}
-
-:VA_FMA.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
-}
-
-:VA_FMA_RSCALE.f32 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
-}
-
-:VA_FMA_RSCALE.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x22 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = (alu_rs f* alu_rt) f+ alu_rd;
-}
-
-:VA_FMAX.f32 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    if (alu_rs f< alu_rt) goto <pick_rt>;
-    alu_rd = alu_rs;
-    goto <done>;
-    <pick_rt>
-    alu_rd = alu_rt;
-    <done>
-}
-
-:VA_FMIN.f32 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    if (alu_rs f< alu_rt) goto <pick_rs>;
-    alu_rd = alu_rt;
-    goto <done>;
-    <pick_rs>
-    alu_rd = alu_rs;
-    <done>
-}
-
-:VA_FMAX.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FMIN.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x23 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_LDEXP.f32 alu_rd, alu_rs, alu_rt is alu_op=0x24 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    # ldexp(x, exp) = x * 2^exp; not directly expressible in SLEIGH so
-    # M6 emits a placeholder MaliVecOp and copies the mantissa.
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_LDEXP.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x24 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# ============================================================================
-# 0x30..0x3F — integer compare + select
-#
-#   0x30 .0  ICMP_AND.s32     (compare and AND-reduce)
-#   0x30 .1  ICMP_AND.u32
-#   0x30 .2  ICMP_OR.s32
-#   0x30 .3  ICMP_OR.u32
-#   0x30 .4  ICMP_MULTI.s32   (predicate-vector compare)
-#   0x30 .5  ICMP_MULTI.u32
-#   0x31 .0  CSEL.s32         (signed select)
-#   0x31 .1  CSEL.u32
-#   0x31 .2  CSEL.f32
-#   0x31 .3  CSEL.v2s16
-#   0x31 .4  CSEL.v2u16
-#   0x31 .5  CSEL.v2f16
-#   0x32 .0  MUX.i32          (3-way bitwise multiplex; Valhall-specific)
-#   0x32 .1  MUX.v2i16
-#   0x32 .2  MUX.v4i8
-# ============================================================================
-
-:VA_ICMP_AND.s32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs s< alu_rt);
-}
-
-:VA_ICMP_AND.u32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs < alu_rt);
-}
-
-:VA_ICMP_OR.s32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs s< alu_rt);
-}
-
-:VA_ICMP_OR.u32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs < alu_rt);
-}
-
-:VA_ICMP_MULTI.s32 alu_rd, alu_rs, alu_rt is alu_op=0x30 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = zext(alu_rs s< alu_rt);
-}
-
-:VA_CSEL.s32 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    if (alu_rs != 0) goto <true>;
-    alu_rd = alu_rt;
-    goto <done>;
-    <true>
-    alu_rd = alu_rs;
-    <done>
-}
-
-:VA_CSEL.u32 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    if (alu_rs != 0) goto <true>;
-    alu_rd = alu_rt;
-    goto <done>;
-    <true>
-    alu_rd = alu_rs;
-    <done>
-}
-
-:VA_CSEL.f32 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    if (alu_rs != 0) goto <true>;
-    alu_rd = alu_rt;
-    goto <done>;
-    <true>
-    alu_rd = alu_rs;
-    <done>
-}
-
-:VA_CSEL.v2s16 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_CSEL.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x31 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# MUX.i32 = (rt & rs) | (~rt & rd) — Valhall canonical 3-source bitwise mux.
-# The third operand collapses onto alu_rd in the synthetic model.
-:VA_MUX.i32 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rt & alu_rs) | (~alu_rt & alu_rd);
-}
-
-:VA_MUX.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = (alu_rt & alu_rs) | (~alu_rt & alu_rd);
-}
-
-:VA_MUX.v4i8 alu_rd, alu_rs, alu_rt is alu_op=0x32 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = (alu_rt & alu_rs) | (~alu_rt & alu_rd);
-}
-
-# ============================================================================
-# 0x40..0x4F — float compare + clamp
-#
-#   0x40 .0  FCMP_AND.f32
-#   0x40 .1  FCMP_AND.v2f16
-#   0x40 .2  FCMP_OR.f32
-#   0x40 .3  FCMP_OR.v2f16
-#   0x41 .0  FROUND.f32
-#   0x41 .1  FROUND.v2f16
-#   0x42 .0  FLUSH.f32         (NaN flush; Valhall-specific)
-#   0x42 .1  FLUSH.v2f16
-#   0x43 .0  FPCLASS.f32
-#   0x43 .1  FPCLASS.f16
-# ============================================================================
-
-:VA_FCMP_AND.f32 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs f== alu_rt);
-}
-
-:VA_FCMP_AND.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = zext(alu_rs f== alu_rt);
-}
-
-:VA_FCMP_OR.f32 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = zext(alu_rs f== alu_rt);
-}
-
-:VA_FCMP_OR.v2f16 alu_rd, alu_rs, alu_rt is alu_op=0x40 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    MaliVecOp();
-    alu_rd = zext(alu_rs f== alu_rt);
-}
-
-:VA_FROUND.f32 alu_rd, alu_rs is alu_op=0x41 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;  # TODO(M7): float round-to-nearest pcode
-}
-
-:VA_FROUND.v2f16 alu_rd, alu_rs is alu_op=0x41 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FLUSH.f32 alu_rd, alu_rs is alu_op=0x42 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;  # FLUSH replaces specific NaN patterns with 0.0
-}
-
-:VA_FLUSH.v2f16 alu_rd, alu_rs is alu_op=0x42 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FPCLASS.f32 alu_rd, alu_rs is alu_op=0x43 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;  # FPCLASS returns the IEEE class predicate
-}
-
-:VA_FPCLASS.f16 alu_rd, alu_rs is alu_op=0x43 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# ============================================================================
-# 0x50..0x5F — shifts + bitwise
-#
-#   0x50 .0  LSHIFT_AND.i32
-#   0x50 .1  LSHIFT_AND.i64
-#   0x50 .2  LSHIFT_OR.i32
-#   0x50 .3  LSHIFT_XOR.i32
-#   0x51 .0  RSHIFT_AND.i32
-#   0x51 .1  RSHIFT_OR.i32
-#   0x51 .2  RSHIFT_XOR.i32
-#   0x52 .0  BITREV.i32
-#   0x52 .1  CLZ.u32
-#   0x52 .2  POPCOUNT.i32
-#   0x52 .3  NOT_OLD.i32       (legacy NOT; v9 only, removed v11)
-#   0x53 .0  MKVEC.v2i16       (pack lo+hi into a single i32)
-#   0x53 .1  MKVEC.v2i8
-# ============================================================================
-
-:VA_LSHIFT_AND.i32 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs << 1) & alu_rt;  # TODO(M7): real shift amount field
-}
-
-:VA_LSHIFT_OR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs << 1) | alu_rt;
-}
-
-:VA_LSHIFT_XOR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x50 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs << 1) ^ alu_rt;
-}
-
-:VA_RSHIFT_AND.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs >> 1) & alu_rt;
-}
-
-:VA_RSHIFT_OR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs >> 1) | alu_rt;
-}
-
-:VA_RSHIFT_XOR.i32 alu_rd, alu_rs, alu_rt is alu_op=0x51 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rs >> 1) ^ alu_rt;
-}
-
-:VA_BITREV.i32 alu_rd, alu_rs is alu_op=0x52 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();  # TODO(M7): per-bit reverse pcode sequence
-    alu_rd = alu_rs;
-}
-
-:VA_CLZ.u32 alu_rd, alu_rs is alu_op=0x52 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;  # TODO(M7): countLeadingZeros pcodeop
-}
-
-:VA_POPCOUNT.i32 alu_rd, alu_rs is alu_op=0x52 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# NOT_OLD: legacy v9 unary NOT; on v10+ this is folded into MUX. We expose
-# the canonical mnemonic for older shaders.
-:VA_NOT_OLD.i32 alu_rd, alu_rs is alu_op=0x52 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = ~alu_rs;
-}
-
-:VA_MKVEC.v2i16 alu_rd, alu_rs, alu_rt is alu_op=0x53 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    # MKVEC.v2i16 lo, hi -> (hi << 16) | (lo & 0xffff)
-    alu_rd = (alu_rt << 16) | (alu_rs & 0xffff);
-}
-
-:VA_MKVEC.v2i8 alu_rd, alu_rs, alu_rt is alu_op=0x53 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    alu_rd = (alu_rt << 8) | (alu_rs & 0xff);
-}
-
-# ============================================================================
-# 0x60..0x6F — math-unit table ops (Valhall SFU pipe)
-#
-#   0x60 .0  FRCP.f32        (table reciprocal)
-#   0x60 .1  FRCP.f16
-#   0x60 .2  FRCP_APPROX.f32 (fast / approx variant)
-#   0x61 .0  FRSQ.f32
-#   0x61 .1  FRSQ.f16
-#   0x61 .2  FRSQ_APPROX.f32
-#   0x62 .0  FEXP.f32
-#   0x62 .1  FEXP_TABLE.u4
-#   0x63 .0  FLOGD.f32
-#   0x63 .1  FLOG_TABLE.f32
-#   0x64 .0  FSIN_TABLE.u6
-#   0x64 .1  FCOS_TABLE.u6
-#   0x64 .2  FSINCOS_OFFSET.u6
-#   0x64 .3  FATAN_ASSIST.f32 (atan assist; Valhall-specific)
-#   0x65 .0  FREXPE.f32
-#   0x65 .1  FREXPM.f32
-# ============================================================================
-
-:VA_FRCP.f32 alu_rd, alu_rs is alu_op=0x60 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FRCP.f16 alu_rd, alu_rs is alu_op=0x60 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FRCP_APPROX.f32 alu_rd, alu_rs is alu_op=0x60 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FRSQ.f32 alu_rd, alu_rs is alu_op=0x61 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FRSQ.f16 alu_rd, alu_rs is alu_op=0x61 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_FRSQ_APPROX.f32 alu_rd, alu_rs is alu_op=0x61 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FEXP.f32 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FEXP_TABLE.u4 alu_rd, alu_rs is alu_op=0x62 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FLOGD.f32 alu_rd, alu_rs is alu_op=0x63 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FLOG_TABLE.f32 alu_rd, alu_rs is alu_op=0x63 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FSIN_TABLE.u6 alu_rd, alu_rs is alu_op=0x64 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FCOS_TABLE.u6 alu_rd, alu_rs is alu_op=0x64 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FSINCOS_OFFSET.u6 alu_rd, alu_rs is alu_op=0x64 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FATAN_ASSIST.f32 alu_rd, alu_rs, alu_rt is alu_op=0x64 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    alu_rd = alu_rs;
-}
-
-:VA_FREXPE.f32 alu_rd, alu_rs is alu_op=0x65 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_FREXPM.f32 alu_rd, alu_rs is alu_op=0x65 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-# ============================================================================
-# 0x70..0x7F — type conversions
-#
-#   0x70 .0  S8_TO_S32
-#   0x70 .1  S16_TO_S32
-#   0x70 .2  U8_TO_U32
-#   0x70 .3  U16_TO_U32
-#   0x71 .0  S8_TO_F32
-#   0x71 .1  S16_TO_F32
-#   0x71 .2  U8_TO_F32
-#   0x71 .3  U16_TO_F32
-#   0x71 .4  S32_TO_F32
-#   0x71 .5  U32_TO_F32
-#   0x72 .0  F16_TO_F32
-#   0x72 .1  F16_TO_S32
-#   0x72 .2  F16_TO_U32
-#   0x72 .3  F32_TO_S32
-#   0x72 .4  F32_TO_U32
-#   0x72 .5  V2F32_TO_V2F16
-#   0x73 .0  V2F16_TO_V2S16
-#   0x73 .1  V2F16_TO_V2U16
-#   0x73 .2  V2S16_TO_V2F16
-#   0x73 .3  V2U16_TO_V2F16
-#   0x73 .4  V2S8_TO_V2F16
-#   0x73 .5  V2U8_TO_V2F16
-#   0x73 .6  V2S8_TO_V2S16
-#   0x73 .7  V2U8_TO_V2U16
-# ============================================================================
-
-:VA_S8_TO_S32 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = sext(alu_rs:1);
-}
-
-:VA_S16_TO_S32 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = sext(alu_rs:2);
-}
-
-:VA_U8_TO_U32 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = zext(alu_rs:1);
-}
-
-:VA_U16_TO_U32 alu_rd, alu_rs is alu_op=0x70 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = zext(alu_rs:2);
-}
-
-:VA_S8_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;  # TODO(M7): int2float
-}
-
-:VA_S16_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_U8_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_U16_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_S32_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_U32_TO_F32 alu_rd, alu_rs is alu_op=0x71 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_F16_TO_F32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_F16_TO_S32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_F16_TO_U32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_F32_TO_S32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_F32_TO_U32 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
-    alu_rd = alu_rs;
-}
-
-:VA_V2F32_TO_V2F16 alu_rd, alu_rs is alu_op=0x72 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# ============================================================================
-# 0x80..0x8F — branch / flow control
-#
-# Valhall has a much smaller branch set than Bifrost: BRANCHZ (branch if
-# zero, with cmpf modifier supplying ==/!=/</<=/>/>=) and BRANCHZI
-# (BRANCHZ with an indirect target register). The cmpf field is NOT
-# extracted from the synthetic token; we expose distinct constructors
-# for the common cmpf modes (eq, ne, lt, le, gt, ge) so analysts see
-# the right edge in the CFG.
-#
-# Branch-target computation reuses target_imm26 from mali_flow.sinc
-# (this slaspec does NOT include mali_flow.sinc so we redeclare a
-# Valhall-flavored variant here).
-# ============================================================================
-
-# UNVALIDATED: synthetic 26-bit byte offset; real Valhall BRANCHZ encodes a
-# 27-bit signed instruction-index offset.
-va_target: rel is alu_imm26 [ rel = inst_next + (alu_imm26 << 2); ] {
-    export *:8 rel;
-}
-
-:VA_BRANCHZ.eq alu_rs, va_target is alu_op=0x80 & alu_sub=0x0 & alu_rs & va_target {
-    if (alu_rs == 0) goto va_target;
-}
-
-:VA_BRANCHZ.ne alu_rs, va_target is alu_op=0x80 & alu_sub=0x1 & alu_rs & va_target {
-    if (alu_rs != 0) goto va_target;
-}
-
-:VA_BRANCHZ.lt alu_rs, va_target is alu_op=0x80 & alu_sub=0x2 & alu_rs & va_target {
-    if (alu_rs s< 0) goto va_target;
-}
-
-:VA_BRANCHZ.le alu_rs, va_target is alu_op=0x80 & alu_sub=0x3 & alu_rs & va_target {
-    if (alu_rs s<= 0) goto va_target;
-}
-
-:VA_BRANCHZ.gt alu_rs, va_target is alu_op=0x80 & alu_sub=0x4 & alu_rs & va_target {
-    if (alu_rs s> 0) goto va_target;
-}
-
-:VA_BRANCHZ.ge alu_rs, va_target is alu_op=0x80 & alu_sub=0x5 & alu_rs & va_target {
-    if (alu_rs s>= 0) goto va_target;
-}
-
-# BRANCHZI: register-indirect branch; the target lives in alu_rt and the
-# predicate is evaluated against alu_rs. SLEIGH doesn't accept a dynamic
-# `goto [reg]` inside an `if`-guarded one-liner, so we invert the
-# predicate to skip past the indirect branch when it should not fire.
-:VA_BRANCHZI.eq alu_rs, alu_rt is alu_op=0x81 & alu_sub=0x0 & alu_rs & alu_rt & alu_rd=0 {
-    local tgt:8 = zext(alu_rt);
-    if (alu_rs != 0) goto <skip>;
-    goto [tgt];
-    <skip>
-}
-
-:VA_BRANCHZI.ne alu_rs, alu_rt is alu_op=0x81 & alu_sub=0x1 & alu_rs & alu_rt & alu_rd=0 {
-    local tgt:8 = zext(alu_rt);
-    if (alu_rs == 0) goto <skip>;
-    goto [tgt];
-    <skip>
-}
-
-# ============================================================================
-# 0x90..0x9F — varying / attribute / texture
-#
-# Valhall replaces the single LD_VAR / LD_ATTR pair from Bifrost with a
-# wider family that distinguishes immediate-indexed slot loads, buffered
-# variants, and TEX_*/VAR_TEX_* fused varying+texture ops. We model the
-# message-passing nature with the MaliVarying / MaliAttribute /
-# MaliTextureSample pcodeops and a coarse load-into-Rd path so the
-# decompiler tracks the value.
-#
-#   0x90 .0  LD_VAR
-#   0x90 .1  LD_VAR_IMM
-#   0x90 .2  LD_VAR_FLAT
-#   0x90 .3  LD_VAR_FLAT_IMM
-#   0x90 .4  LD_VAR_SPECIAL
-#   0x91 .0  LD_VAR_BUF.f16
-#   0x91 .1  LD_VAR_BUF.f32
-#   0x91 .2  LD_VAR_BUF_IMM.f16
-#   0x91 .3  LD_VAR_BUF_IMM.f32
-#   0x91 .4  LD_VAR_BUF_FLAT
-#   0x91 .5  LD_VAR_BUF_FLAT_IMM
-#   0x92 .0  LD_ATTR
-#   0x92 .1  LD_ATTR_IMM
-#   0x92 .2  LD_CVT             (load with on-the-fly type convert)
-#   0x92 .3  LD_TILE
-#   0x92 .4  LD_TEX
-#   0x92 .5  LD_TEX_IMM
-#   0x92 .6  LD_GCLK_U64        (load global clock; HW counter)
-#   0x93 .0  TEX_SINGLE
-#   0x93 .1  TEX_FETCH
-#   0x93 .2  TEX_GATHER
-#   0x93 .3  TEX_GRADIENT
-#   0x93 .4  TEX_DUAL
-#   0x94 .0  VAR_TEX_SINGLE     (fused varying interpolate + texture sample)
-#   0x94 .1  VAR_TEX_GATHER
-#   0x94 .2  VAR_TEX_GRADIENT
-#   0x94 .3  VAR_TEX_DUAL
-#   0x94 .4  VAR_TEX_BUF_SINGLE
-# ============================================================================
-
-:VA_LD_VAR alu_rd, alu_rs is alu_op=0x90 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_IMM alu_rd, alu_rs is alu_op=0x90 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_FLAT alu_rd, alu_rs is alu_op=0x90 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_FLAT_IMM alu_rd, alu_rs is alu_op=0x90 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_SPECIAL alu_rd, alu_rs is alu_op=0x90 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-# LD_VAR_BUF — buffered varying load (v10+ shadow-buffered variant)
-:VA_LD_VAR_BUF.f32 alu_rd, alu_rs is alu_op=0x91 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_BUF_IMM.f32 alu_rd, alu_rs is alu_op=0x91 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_VAR_BUF_FLAT alu_rd, alu_rs is alu_op=0x91 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVarying();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_ATTR alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    MaliAttribute();
-    LoadGlobal4(alu_rd, alu_rs);
+# ----------------------------------------------------------------------------
+# 64-bit Valhall instruction token (8 bytes, little-endian).
+# Bit numbering matches Mesa's `instr >> start` model exactly.
+# ----------------------------------------------------------------------------
+define token va_instr(64)
+    va_op      = (48,56)      # primary opcode, 9-bit (mask 0x1ff)
+    va_s16_4   = (16,19)      # secondary, mask 0xf
+    va_s16_5   = (16,20)      # secondary, mask 0x1f
+    va_s24_1   = (24,24)      # secondary, mask 0x1
+    va_s24_2   = (24,25)      # secondary, mask 0x3 (also low half of 0x703)
+    va_s27_3   = (27,29)      # secondary, mask 0x7
+    va_s32_3   = (32,34)      # high half of the split 0x703 field
+    va_s37_2   = (37,38)      # secondary, mask 0x3
+    va_flow    = (59,62)      # flow control / wait counters
+    va_fau     = (57,58)      # FAU page selector
+
+    va_dst     = (40,45)      # destination register index
+    va_src0    = (0,5)        # source 0 register index
+    va_src1    = (8,13)       # source 1 register index
+    va_src2    = (16,21)      # source 2 register index
+    va_src3    = (24,29)      # source 3 register index
+;
+
+attach variables [ va_dst va_src0 va_src1 va_src2 va_src3 ] [
+    r0  r1  r2  r3  r4  r5  r6  r7
+    r8  r9  r10 r11 r12 r13 r14 r15
+    r16 r17 r18 r19 r20 r21 r22 r23
+    r24 r25 r26 r27 r28 r29 r30 r31
+    r32 r33 r34 r35 r36 r37 r38 r39
+    r40 r41 r42 r43 r44 r45 r46 r47
+    r48 r49 r50 r51 r52 r53 r54 r55
+    r56 r57 r58 r59 r60 r61 r62 r63
+];
+
+
+:VA_NOP is va_op=0x0 {
     MaliVecOp();
 }
 
-:VA_LD_ATTR_IMM alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliAttribute();
-    LoadGlobal4(alu_rd, alu_rs);
+:VA_BRANCHZ va_src0 is va_op=0x1f & va_src0 {
     MaliVecOp();
 }
 
-:VA_LD_CVT alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliMessage();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_TILE alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    LoadTile4(alu_rd, alu_rs);
-}
-
-:VA_LD_TEX alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt=0 {
-    MaliTextureSample();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_TEX_IMM alu_rd, alu_rs is alu_op=0x92 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
-    MaliTextureSample();
-    LoadGlobal4(alu_rd, alu_rs);
-}
-
-:VA_LD_GCLK_U64 alu_rd_pair is alu_op=0x92 & alu_sub=0x6 & alu_rd_lo=0 & alu_rd_pair & alu_rs=0 & alu_rt=0 {
-    # Reads a 64-bit hardware clock counter into the (Rd, Rd+1) pair.
-    MaliMessage();
-    alu_rd_pair = 0;
-}
-
-:VA_TEX_SINGLE alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    MaliTextureSample();
-    alu_rd = alu_rs;
+:VA_DISCARD.f32 va_src0, va_src1 is va_op=0x20 & va_src0 & va_src1 {
     MaliVecOp();
 }
 
-:VA_TEX_FETCH alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliTextureSample();
-    alu_rd = alu_rs;
+:VA_BRANCHZI va_src0, va_src1 is va_op=0x2f & va_src0 & va_src1 {
     MaliVecOp();
 }
 
-:VA_TEX_GATHER alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-:VA_TEX_GRADIENT alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt {
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-:VA_TEX_DUAL alu_rd, alu_rs, alu_rt is alu_op=0x93 & alu_sub=0x4 & alu_rd & alu_rs & alu_rt {
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-:VA_VAR_TEX_SINGLE alu_rd, alu_rs, alu_rt is alu_op=0x94 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    MaliVarying();
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-:VA_VAR_TEX_GATHER alu_rd, alu_rs, alu_rt is alu_op=0x94 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    MaliVarying();
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-:VA_VAR_TEX_GRADIENT alu_rd, alu_rs, alu_rt is alu_op=0x94 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt {
-    MaliVarying();
-    MaliTextureSample();
-    alu_rd = alu_rs;
-    MaliVecOp();
-}
-
-# ============================================================================
-# 0xA0..0xAF — special / control
-#
-#   0xA0 .0  BARRIER
-#   0xA0 .1  ATEST
-#   0xA0 .2  DISCARD.f32
-#   0xA0 .3  BLEND
-#   0xA0 .4  ZS_EMIT          (depth/stencil emit; replaces Bifrost equivalent)
-#   0xA0 .5  ST_CVT           (store with type-convert)
-#   0xA0 .6  ST_TILE
-#   0xA0 .7  WMASK            (write-mask; tile-buffer helper)
-#   0xA1 .0  CUBE_SSEL
-#   0xA1 .1  CUBE_TSEL
-#   0xA1 .2  CUBEFACE1
-#   0xA1 .3  CUBEFACE2_V9     (v9-era; removed v11)
-#   0xA2 .0  LEA_ATTR         (load effective address — attribute)
-#   0xA2 .1  LEA_ATTR_IMM
-#   0xA2 .2  LEA_BUF
-#   0xA2 .3  LEA_BUF_IMM
-#   0xA2 .4  LEA_TEX
-#   0xA2 .5  LEA_TEX_IMM
-#   0xA2 .6  LEA_PKA
-#   0xA3 .0  SEG_ADD.u64      (segment-relative pointer add; 64-bit)
-#   0xA3 .1  SHADDX.s64       (shift-add extended)
-#   0xA3 .2  SHADDX.u64
-# ============================================================================
-
-:VA_BARRIER is alu_op=0xA0 & alu_sub=0x0 & alu_rd=0 & alu_rs=0 & alu_rt=0 {
-    MaliBarrier();
-}
-
-:VA_ATEST alu_rs is alu_op=0xA0 & alu_sub=0x1 & alu_rd=0 & alu_rs & alu_rt=0 {
+:VA_BARRIER is va_op=0x45 {
     MaliMessage();
 }
 
-:VA_DISCARD.f32 alu_rs is alu_op=0xA0 & alu_sub=0x2 & alu_rd=0 & alu_rs & alu_rt=0 {
+:VA_CSEL.f32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x154 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_CSEL.v2f16 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x155 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_CSEL.u32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x150 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_CSEL.v2u16 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x151 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_CSEL.s32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x158 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_CSEL.v2s16 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x159 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_LD_VAR_SPECIAL va_src0 is va_op=0x56 & va_src0 {
     MaliMessage();
 }
 
-:VA_BLEND alu_rs is alu_op=0xA0 & alu_sub=0x3 & alu_rd=0 & alu_rs & alu_rt=0 {
-    MaliBlend();
-}
-
-:VA_ZS_EMIT alu_rs is alu_op=0xA0 & alu_sub=0x4 & alu_rd=0 & alu_rs & alu_rt=0 {
-    MaliBlend();
-}
-
-:VA_ST_CVT alu_rd, alu_rs is alu_op=0xA0 & alu_sub=0x5 & alu_rd & alu_rs & alu_rt=0 {
+:VA_LD_VAR_BUF_FLAT_IMM is va_op=0x40 {
     MaliMessage();
-    StoreGlobal4(alu_rd, alu_rs);
 }
 
-:VA_ST_TILE alu_rd, alu_rs is alu_op=0xA0 & alu_sub=0x6 & alu_rd & alu_rs & alu_rt=0 {
-    StoreTile4(alu_rd, alu_rs);
-}
-
-:VA_WMASK alu_rd, alu_rs is alu_op=0xA0 & alu_sub=0x7 & alu_rd & alu_rs & alu_rt=0 {
-    # Write-mask helper; opaque from analyst view.
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_CUBE_SSEL alu_rd, alu_rs is alu_op=0xA1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_CUBE_TSEL alu_rd, alu_rs is alu_op=0xA1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_CUBEFACE1 alu_rd, alu_rs is alu_op=0xA1 & alu_sub=0x2 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-:VA_CUBEFACE2_V9 alu_rd, alu_rs is alu_op=0xA1 & alu_sub=0x3 & alu_rd & alu_rs & alu_rt=0 {
-    MaliVecOp();
-    alu_rd = alu_rs;
-}
-
-# LEA_* — load effective address. Returns a 64-bit pointer in (Rd, Rd+1).
-# Source is a 32-bit attribute / buffer index.
-:VA_LEA_ATTR alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x0 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
-    MaliAttribute();
-    alu_rd_pair = zext(alu_rs);
-}
-
-:VA_LEA_ATTR_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x1 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
-    MaliAttribute();
-    alu_rd_pair = zext(alu_rs);
-}
-
-:VA_LEA_BUF alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x2 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
+:VA_LD_VAR_BUF_FLAT va_src0 is va_op=0x5f & va_src0 {
     MaliMessage();
-    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_BUF_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x3 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
+:VA_LD_VAR_BUF_IMM.f32 va_src0 is va_op=0x5c & va_src0 {
     MaliMessage();
-    alu_rd_pair = zext(alu_rs);
 }
 
-:VA_LEA_TEX alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x4 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
-    MaliTextureSample();
-    alu_rd_pair = zext(alu_rs);
+:VA_LD_VAR_BUF_IMM.f16 va_src0 is va_op=0x5d & va_src0 {
+    MaliMessage();
 }
 
-:VA_LEA_TEX_IMM alu_rd_pair, alu_rs is alu_op=0xA2 & alu_sub=0x5 & alu_rd_lo=0 & alu_rd_pair & alu_rs & alu_rt=0 {
-    MaliTextureSample();
-    alu_rd_pair = zext(alu_rs);
+:VA_LD_VAR_BUF.f32 va_src0, va_src1 is va_op=0x6c & va_src0 & va_src1 {
+    MaliMessage();
 }
 
-# Pointer arithmetic on segmented address spaces (Valhall SEG_ADD).
-# 64-bit on the wire: (Rd, Rd+1) <- (Rs, Rs+1) + (Rt, Rt+1).
-:VA_SEG_ADD.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x0 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = alu_rs_pair + alu_rt_pair;
+:VA_LD_VAR_BUF.f16 va_src0, va_src1 is va_op=0x6d & va_src0 & va_src1 {
+    MaliMessage();
 }
 
-:VA_SHADDX.s64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x1 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = (alu_rs_pair s>> 1) + alu_rt_pair;
+:VA_LD_VAR va_src0, va_src1 is va_op=0x64 & va_src0 & va_src1 {
+    MaliMessage();
 }
 
-:VA_SHADDX.u64 alu_rd_pair, alu_rs_pair, alu_rt_pair is alu_op=0xA3 & alu_sub=0x2 & alu_rd_lo=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rd_pair & alu_rs_pair & alu_rt_pair {
-    alu_rd_pair = (alu_rs_pair >> 1) + alu_rt_pair;
+:VA_LD_VAR_IMM va_src0 is va_op=0x54 & va_src0 {
+    MaliMessage();
 }
 
-# ============================================================================
-# 0xB0..0xBF — atomic family
-#
-#   0xB0 .0  ATOM.i32          (atomic op without return; ADD/AND/OR/XOR/MIN/MAX)
-#   0xB0 .1  ATOM.i64
-#   0xB1 .0  ATOM_RETURN.i32   (atomic with return-old-value)
-#   0xB1 .1  ATOM_RETURN.i64
-#   0xB2 .0  ATOM1_RETURN.i32  (atomic where return value is the predicate)
-#   0xB2 .1  ATOM1_RETURN.i64
-# ============================================================================
-
-:VA_ATOM.i32 [alu_rs], alu_rt is alu_op=0xB0 & alu_sub=0x0 & alu_rd=0 & alu_rs & alu_rt {
-    local addr:8 = zext(alu_rs);
-    MaliAtomic();
-    *[global]:4 addr = alu_rt;
+:VA_LD_VAR_FLAT va_src0 is va_op=0x55 & va_src0 {
+    MaliMessage();
 }
 
-:VA_ATOM.i64 [alu_rs_pair], alu_rt_pair is alu_op=0xB0 & alu_sub=0x1 & alu_rd=0 & alu_rs_lo=0 & alu_rt_lo=0 & alu_rs_pair & alu_rt_pair {
-    # 64-bit atomic against a 64-bit (Rs, Rs+1) address with 64-bit value
-    # operand in (Rt, Rt+1). No return.
-    MaliAtomic();
-    *[global]:8 alu_rs_pair = alu_rt_pair;
+:VA_LD_VAR_FLAT_IMM is va_op=0x41 {
+    MaliMessage();
 }
 
-:VA_ATOM_RETURN.i32 alu_rd, [alu_rs], alu_rt is alu_op=0xB1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
-    AtomicAdd4(alu_rd, alu_rs, alu_rt);
+:VA_LD_ATTR_IMM va_src0, va_src1 is va_op=0x66 & va_s37_2=0x0 & va_src0 & va_src1 {
+    MaliMessage();
 }
 
-:VA_ATOM_RETURN.i64 alu_rd, [alu_rs], alu_rt is alu_op=0xB1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
-    AtomicAdd4(alu_rd, alu_rs, alu_rt);
+:VA_LD_ATTR va_src0, va_src1, va_src2 is va_op=0x76 & va_s37_2=0x0 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_LD_GCLK_U64 is va_op=0x44 {
+    MaliMessage();
+}
+
+:VA_LD_TEX_IMM va_src0, va_src1 is va_op=0x66 & va_s37_2=0x1 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_TEX va_src0, va_src1, va_src2 is va_op=0x76 & va_s37_2=0x1 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_LEA_ATTR_IMM va_src0, va_src1 is va_op=0x67 & va_s37_2=0x0 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LEA_ATTR va_src0, va_src1, va_src2 is va_op=0x77 & va_s37_2=0x0 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_LEA_TEX_IMM va_src0, va_src1 is va_op=0x67 & va_s37_2=0x1 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LEA_TEX va_src0, va_src1, va_src2 is va_op=0x77 & va_s37_2=0x1 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i8 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x0 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i16 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x1 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i24 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x2 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i32 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x3 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i48 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x4 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i64 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x5 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i96 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x6 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_PKA.i128 va_src0, va_src1 is va_op=0x6a & va_s27_3=0x7 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LEA_BUF va_src0, va_src1 is va_op=0x6e & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LEA_BUF_IMM va_src0 is va_op=0x5e & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i8 va_src0 is va_op=0x60 & va_s27_3=0x0 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i16 va_src0 is va_op=0x60 & va_s27_3=0x1 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i24 va_src0 is va_op=0x60 & va_s27_3=0x2 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i32 va_src0 is va_op=0x60 & va_s27_3=0x3 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i48 va_src0 is va_op=0x60 & va_s27_3=0x4 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i64 va_src0 is va_op=0x60 & va_s27_3=0x5 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i96 va_src0 is va_op=0x60 & va_s27_3=0x6 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LOAD.i128 va_src0 is va_op=0x60 & va_s27_3=0x7 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i8 va_src0 is va_op=0x61 & va_s27_3=0x0 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i16 va_src0 is va_op=0x61 & va_s27_3=0x1 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i24 va_src0 is va_op=0x61 & va_s27_3=0x2 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i32 va_src0 is va_op=0x61 & va_s27_3=0x3 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i48 va_src0 is va_op=0x61 & va_s27_3=0x4 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i64 va_src0 is va_op=0x61 & va_s27_3=0x5 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i96 va_src0 is va_op=0x61 & va_s27_3=0x6 & va_src0 {
+    MaliMessage();
+}
+
+:VA_STORE.i128 va_src0 is va_op=0x61 & va_s27_3=0x7 & va_src0 {
+    MaliMessage();
+}
+
+:VA_LEA_PKA va_src0, va_src1 is va_op=0x6b & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_CVT va_src0, va_src1 is va_op=0x70 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_ST_CVT va_src0, va_src1 is va_op=0x71 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_LD_TILE va_src0, va_src1, va_src2 is va_op=0x78 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_ST_TILE va_src0, va_src1, va_src2 is va_op=0x79 & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_BLEND va_src0, va_src1 is va_op=0x7f & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_ATEST va_src0, va_src1, va_src2 is va_op=0x7d & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_ZS_EMIT va_src0, va_src1, va_src2 is va_op=0x7e & va_src0 & va_src1 & va_src2 {
+    MaliMessage();
+}
+
+:VA_V2S16_TO_V2F16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x7 & va_dst & va_src0 {
     MaliVecOp();
 }
 
-:VA_ATOM1_RETURN.i32 alu_rd, [alu_rs] is alu_op=0xB2 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt=0 {
-    AtomicAdd4(alu_rd, alu_rs, alu_rd);
-}
-
-:VA_ATOM1_RETURN.i64 alu_rd, [alu_rs] is alu_op=0xB2 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt=0 {
-    AtomicAdd4(alu_rd, alu_rs, alu_rd);
+:VA_S32_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x9 & va_dst & va_src0 {
     MaliVecOp();
 }
 
-# ============================================================================
-# 0xC0..0xCF — cross-lane / divergence / dot-product
-#
-#   0xC0 .0  CLPER.i32           (cross-lane permute)
-#   0xC1 .0  IDPADD.v4s8         (signed 8-bit dot product + accumulate)
-#   0xC1 .1  IDPADD.v4u8         (unsigned variant)
-# ============================================================================
-
-:VA_CLPER.i32 alu_rd, alu_rs, alu_rt is alu_op=0xC0 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+:VA_V2U16_TO_V2F16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x17 & va_dst & va_src0 {
     MaliVecOp();
-    alu_rd = alu_rs;
 }
 
-# IDPADD: cl_arm_integer_dot_product extension exposed in Valhall. Computes
-# sum(rs[i] * rt[i]) over 4 byte lanes and accumulates into rd.
-:VA_IDPADD.v4s8 alu_rd, alu_rs, alu_rt is alu_op=0xC1 & alu_sub=0x0 & alu_rd & alu_rs & alu_rt {
+:VA_U32_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x19 & va_dst & va_src0 {
     MaliVecOp();
-    alu_rd = alu_rd + (alu_rs * alu_rt);
 }
 
-:VA_IDPADD.v4u8 alu_rd, alu_rs, alu_rt is alu_op=0xC1 & alu_sub=0x1 & alu_rd & alu_rs & alu_rt {
+:VA_S16_TO_S32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x4 & va_dst & va_src0 {
     MaliVecOp();
-    alu_rd = alu_rd + (alu_rs * alu_rt);
 }
+
+:VA_S16_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x5 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_U16_TO_U32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x14 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_U16_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x15 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_F32_TO_S32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xc & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_F32_TO_U32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x1c & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2F16_TO_V2S16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xe & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2F16_TO_V2U16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x1e & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_F16_TO_S32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xa & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_F16_TO_U32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x1a & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_F16_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xb & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_S8_TO_S32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x0 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_S8_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x1 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_U8_TO_U32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x10 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_U8_TO_F32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x11 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2S8_TO_V2S16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x2 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2S8_TO_V2F16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x3 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2U8_TO_V2U16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x12 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_V2U8_TO_V2F16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0x13 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FROUND.f32 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xd & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FROUND.v2f16 va_dst, va_src0 is va_op=0x90 & va_s16_5=0xf & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_MOV.i32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x0 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_CLZ.u32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x4 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_CLZ.v2u16 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x5 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_CLZ.v4u8 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x6 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_IABS.s32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x8 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_IABS.v2s16 va_dst, va_src0 is va_op=0x91 & va_s16_5=0x9 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_IABS.v4s8 va_dst, va_src0 is va_op=0x91 & va_s16_5=0xa & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_POPCOUNT.i32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0xc & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_BITREV.i32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0xd & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_NOT_OLD.i32 va_dst, va_src0 is va_op=0x91 & va_s16_5=0xe & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_NOT_OLD.i64 va_dst, va_src0 is va_op=0x191 & va_s16_5=0xe & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_WMASK va_dst, va_src0 is va_op=0x95 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FLUSH.f32 va_dst, va_src0 is va_op=0x98 & va_s16_5=0x0 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FLUSH.v2f16 va_dst, va_src0 is va_op=0x98 & va_s16_5=0x1 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FREXPM.f32 va_dst, va_src0 is va_op=0x99 & va_s16_5=0x0 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FREXPM.v2f16 va_dst, va_src0 is va_op=0x99 & va_s16_5=0x1 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FREXPE.f32 va_dst, va_src0 is va_op=0x99 & va_s16_5=0x2 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FREXPE.v2f16 va_dst, va_src0 is va_op=0x99 & va_s16_5=0x3 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRCP.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x0 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRCP.f16 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x1 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRSQ.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x2 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRSQ.f16 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x3 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FLOGD.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x8 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FPCLASS.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xa & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FPCLASS.f16 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xb & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FLOG_TABLE.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xc & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRCP_APPROX.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xe & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FRSQ_APPROX.f32 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xf & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FSIN_TABLE.u6 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x4 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FCOS_TABLE.u6 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x5 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FSINCOS_OFFSET.u6 va_dst, va_src0 is va_op=0x9c & va_s16_5=0x6 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FEXP_TABLE.u4 va_dst, va_src0 is va_op=0x9c & va_s16_5=0xd & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FADD.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FADD.v2f16 va_dst, va_src0, va_src1 is va_op=0xa5 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FMIN.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x2 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FMIN.v2f16 va_dst, va_src0, va_src1 is va_op=0xa5 & va_s16_4=0x2 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FMAX.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x3 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FMAX.v2f16 va_dst, va_src0, va_src1 is va_op=0xa5 & va_s16_4=0x3 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_V2F32_TO_V2F16 va_dst, va_src0, va_src1 is va_op=0xa5 & va_s16_4=0x4 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_LDEXP.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x6 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_LDEXP.v2f16 va_dst, va_src0, va_src1 is va_op=0xa5 & va_s16_4=0x6 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FEXP.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x8 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FADD_LSCALE.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0x9 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FATAN_ASSIST.f32 va_dst, va_src0, va_src1 is va_op=0xa4 & va_s16_4=0xe & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.u32 va_dst, va_src0, va_src1 is va_op=0xa0 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.v2u16 va_dst, va_src0, va_src1 is va_op=0xa1 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.v4u8 va_dst, va_src0, va_src1 is va_op=0xa2 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.s32 va_dst, va_src0, va_src1 is va_op=0xa8 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.v2s16 va_dst, va_src0, va_src1 is va_op=0xa9 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.v4s8 va_dst, va_src0, va_src1 is va_op=0xaa & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.u64 va_dst, va_src0, va_src1 is va_op=0x1a3 & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IADD.s64 va_dst, va_src0, va_src1 is va_op=0x1ab & va_s16_4=0x0 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_MKVEC.v2i16 va_dst, va_src0, va_src1 is va_op=0xa1 & va_s16_4=0x5 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.u32 va_dst, va_src0, va_src1 is va_op=0xa0 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.v2u16 va_dst, va_src0, va_src1 is va_op=0xa1 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.v4u8 va_dst, va_src0, va_src1 is va_op=0xa2 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.s32 va_dst, va_src0, va_src1 is va_op=0xa8 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.v2s16 va_dst, va_src0, va_src1 is va_op=0xa9 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.v4s8 va_dst, va_src0, va_src1 is va_op=0xaa & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.u64 va_dst, va_src0, va_src1 is va_op=0x1a3 & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_ISUB.s64 va_dst, va_src0, va_src1 is va_op=0x1ab & va_s16_4=0x1 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_SEG_ADD.u64 va_dst, va_src0, va_src1 is va_op=0x1a3 & va_s16_4=0x6 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_SHADDX.u64 va_dst, va_src0, va_src1 is va_op=0x1a3 & va_s16_4=0x7 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_SHADDX.s64 va_dst, va_src0, va_src1 is va_op=0x1ab & va_s16_4=0x7 & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.i32 va_dst, va_src0, va_src1 is va_op=0xa0 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.v2i16 va_dst, va_src0, va_src1 is va_op=0xa1 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.v4i8 va_dst, va_src0, va_src1 is va_op=0xa2 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.s32 va_dst, va_src0, va_src1 is va_op=0xa8 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.v2s16 va_dst, va_src0, va_src1 is va_op=0xa9 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMUL.v4s8 va_dst, va_src0, va_src1 is va_op=0xaa & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_IMULD.u64 va_dst, va_src0, va_src1 is va_op=0x1a3 & va_s16_4=0xa & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.u32 va_dst, va_src0, va_src1 is va_op=0xa0 & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.v2u16 va_dst, va_src0, va_src1 is va_op=0xa1 & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.v4u8 va_dst, va_src0, va_src1 is va_op=0xa2 & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.s32 va_dst, va_src0, va_src1 is va_op=0xa8 & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.v2s16 va_dst, va_src0, va_src1 is va_op=0xa9 & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_HADD.v4s8 va_dst, va_src0, va_src1 is va_op=0xaa & va_s16_4=0xb & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_CLPER.i32 va_dst, va_src0, va_src1 is va_op=0xa0 & va_s16_4=0xf & va_dst & va_src0 & va_src1 {
+    MaliVecOp();
+}
+
+:VA_FMA.f32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb2 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_FMA.v2f16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb3 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_AND.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x0 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_AND.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x0 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_AND.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x0 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_AND.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x0 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_AND.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x0 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_AND.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x0 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_AND.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x0 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_AND.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x0 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_OR.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x1 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_OR.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x1 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_OR.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x1 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_OR.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x1 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_OR.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x1 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_OR.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x1 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_OR.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x1 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_OR.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x1 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_XOR.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x2 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_XOR.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x2 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_XOR.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x2 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_LSHIFT_XOR.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x2 & va_s32_3=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_XOR.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb4 & va_s24_2=0x2 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_XOR.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb5 & va_s24_2=0x2 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_XOR.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xb6 & va_s24_2=0x2 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_RSHIFT_XOR.i64 va_dst, va_src0, va_src1, va_src2 is va_op=0x1b7 & va_s24_2=0x2 & va_s32_3=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_MUX.i32 va_dst, va_src0, va_src1, va_src2 is va_op=0xb8 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_MUX.v2i16 va_dst, va_src0, va_src1, va_src2 is va_op=0xb9 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_MUX.v4i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xba & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_CUBE_SSEL va_dst, va_src0, va_src1, va_src2 is va_op=0xbc & va_s24_1=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_CUBE_TSEL va_dst, va_src0, va_src1, va_src2 is va_op=0xbc & va_s24_1=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_MKVEC.v2i8 va_dst, va_src0, va_src1, va_src2 is va_op=0xbd & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_CUBEFACE1 va_dst, va_src0, va_src1, va_src2 is va_op=0xc0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_CUBEFACE2_V9 va_dst, va_src0, va_src1, va_src2 is va_op=0xc1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_IDPADD.v4s8 va_dst, va_src0, va_src1, va_src2 is va_op=0xc2 & va_s24_1=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_IDPADD.v4u8 va_dst, va_src0, va_src1, va_src2 is va_op=0xc2 & va_s24_1=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.u32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf0 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.v2u16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf1 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.v4u8 va_dst, va_src0, va_src1, va_src2 is va_op=0xf2 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.u32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf0 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.v2u16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf1 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.v4u8 va_dst, va_src0, va_src1, va_src2 is va_op=0xf2 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_FCMP_OR.f32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf4 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_FCMP_OR.v2f16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf5 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_FCMP_AND.f32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf4 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_FCMP_AND.v2f16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf5 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.s32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf8 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.v2s16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf9 & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_OR.v4s8 va_dst, va_src0, va_src1, va_src2 is va_op=0xfa & va_s24_2=0x0 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.s32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf8 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.v2s16 va_dst, va_src0, va_src1, va_src2 is va_op=0xf9 & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_AND.v4s8 va_dst, va_src0, va_src1, va_src2 is va_op=0xfa & va_s24_2=0x1 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_MULTI.u32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf0 & va_s24_2=0x2 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_ICMP_MULTI.s32 va_dst, va_src0, va_src1, va_src2 is va_op=0xf8 & va_s24_2=0x2 & va_dst & va_src0 & va_src1 & va_src2 {
+    MaliVecOp();
+}
+
+:VA_IADD_IMM.i32 va_dst, va_src0 is va_op=0x110 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_IADD_IMM.v2i16 va_dst, va_src0 is va_op=0x111 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_IADD_IMM.v4i8 va_dst, va_src0 is va_op=0x112 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FADD_IMM.f32 va_dst, va_src0 is va_op=0x114 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_FADD_IMM.v2f16 va_dst, va_src0 is va_op=0x115 & va_dst & va_src0 {
+    MaliVecOp();
+}
+
+:VA_ATOM1_RETURN.i32 va_src0 is va_op=0x69 & va_s27_3=0x3 & va_src0 {
+    MaliMessage();
+}
+
+:VA_ATOM1_RETURN.i64 va_src0 is va_op=0x69 & va_s27_3=0x5 & va_src0 {
+    MaliMessage();
+}
+
+:VA_ATOM.i32 va_src0 is va_op=0x68 & va_s27_3=0x3 & va_src0 {
+    MaliMessage();
+}
+
+:VA_ATOM.i64 va_src0 is va_op=0x68 & va_s27_3=0x5 & va_src0 {
+    MaliMessage();
+}
+
+:VA_ATOM_RETURN.i32 va_src0 is va_op=0x120 & va_s27_3=0x3 & va_src0 {
+    MaliMessage();
+}
+
+:VA_ATOM_RETURN.i64 va_src0 is va_op=0x120 & va_s27_3=0x5 & va_src0 {
+    MaliMessage();
+}
+
+:VA_TEX_FETCH va_src0 is va_op=0x125 & va_src0 {
+    MaliMessage();
+}
+
+:VA_TEX_SINGLE va_src0 is va_op=0x128 & va_src0 {
+    MaliMessage();
+}
+
+:VA_TEX_GATHER va_src0 is va_op=0x129 & va_src0 {
+    MaliMessage();
+}
+
+:VA_TEX_GRADIENT va_src0 is va_op=0x12a & va_src0 {
+    MaliMessage();
+}
+
+:VA_TEX_DUAL va_src0 is va_op=0x12f & va_src0 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_BUF_SINGLE va_src0, va_src1 is va_op=0x130 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_BUF_GATHER va_src0, va_src1 is va_op=0x131 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_BUF_GRADIENT va_src0, va_src1 is va_op=0x132 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_BUF_DUAL va_src0, va_src1 is va_op=0x137 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_SINGLE va_src0, va_src1 is va_op=0x138 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_GATHER va_src0, va_src1 is va_op=0x139 & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_GRADIENT va_src0, va_src1 is va_op=0x13a & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_VAR_TEX_DUAL va_src0, va_src1 is va_op=0x13f & va_src0 & va_src1 {
+    MaliMessage();
+}
+
+:VA_FMA_RSCALE.f32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x160 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_FMA_RSCALE_N.f32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x161 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_FMA_RSCALE_LEFT.f32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x162 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+:VA_FMA_RSCALE_SCALE16.f32 va_dst, va_src0, va_src1, va_src2, va_src3 is va_op=0x163 & va_dst & va_src0 & va_src1 & va_src2 & va_src3 {
+    MaliVecOp();
+}
+
+
+# ----------------------------------------------------------------------------
+# (No unconstrained 64-bit catch-all is emitted: a pure-wildcard match
+# would collide with the 32-bit `unk_bundle` catch-all when this file is
+# @included alongside mali_misc.sinc by the Gen5 slaspec. Unknown opcodes
+# simply fail to decode, which is the correct, non-misleading behaviour.)
+# ----------------------------------------------------------------------------

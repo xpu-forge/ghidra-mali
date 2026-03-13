@@ -1,28 +1,27 @@
 # ============================================================================
 # ARM Mali Valhall (Mali-G57/G68/G77/G78/G610/G715) — SLEIGH spec
 #
-# Status: Phase 6. Valhall is the largest architectural break in Mali's
-# history: ARM dropped the clause structure used by Bifrost in favor of
-# a flat scalar warp ISA with explicit wait counters and message slots,
-# closer in spirit to AMD or Intel GPU ISAs. Real instruction width is
-# fixed (64-bit on the wire). Phase 6 introduces a Valhall-specific
-# `mali_valhall.sinc` with 100+ canonical mnemonics taken from Mesa's
-# `src/panfrost/compiler/bifrost/valhall/ISA.xml`, decoded through the
-# shared synthetic 32-bit `instr32_alu` token. Real 64-bit on-the-wire
-# bit unpacking is M7 work, gated on a captured shader corpus.
+# Status: M7. Valhall is decoded with a REAL on-the-wire 64-bit grammar
+# generated from Mesa's authoritative ISA model
+# (src/panfrost/compiler/bifrost/valhall/valhall.py + ISA.xml) by
+# scripts/gen_valhall_sleigh.py and validated byte-for-byte against
+# Mesa's own assembler corpus (see tests/test_valhall_corpus.py).
+#
+# Each Valhall instruction is exactly 64 bits (8 bytes, little-endian):
+#   * primary 9-bit opcode at bit 48
+#   * secondary opcode fields at bits 16/24/27/32/37
+#   * destination register at bits 40..45, typed sources at bytes 0/8/16/24
+#
+# Unlike the earlier synthetic placeholder, this variant is self-contained:
+# it does NOT @include the 32-bit synthetic mali_memory/mali_vector/
+# mali_misc tokens, which would otherwise compete with the real 64-bit
+# decode at the same address. mali_valhall.sinc carries its own 64-bit
+# token and a low-priority 64-bit catch-all (:VA_unk).
 #
 # Includes:
-#   mali_base.sinc      — address spaces, registers, pcodeops, instr32 tokens,
-#                         pointer-extension macros
-#   mali_memory.sinc    — shared LOAD/STORE/LD_TILE/ST_TILE family
-#   mali_valhall.sinc   — Valhall-flavored ALU/math/conv/branch/atomic
-#                         constructors (Phase 6)
-#   mali_vector.sinc    — placeholder
-#   mali_misc.sinc      — unk_bundle catch-all (lowest priority)
+#   mali_base.sinc      — address spaces, registers, pcodeops, macros
+#   mali_valhall.sinc   — REAL 64-bit Valhall grammar (generated)
 # ============================================================================
 
 @include "mali_base.sinc"
-@include "mali_memory.sinc"
 @include "mali_valhall.sinc"
-@include "mali_vector.sinc"
-@include "mali_misc.sinc"
