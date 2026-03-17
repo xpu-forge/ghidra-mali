@@ -28,7 +28,7 @@ python3 -c "open('$WORK/corpus.bin','wb').write(b'\x00'*($N*8))"
     -processor Mali:LE:64:Valhall \
     -scriptPath "$REPO/scripts" \
     -postScript ValhallCorpusCheck "$CORPUS" "$WORK/result.txt" \
-    -noanalysis 2>&1 | grep -E "PASS|DECODED|Language:" || true
+    -noanalysis 2>&1 | grep -E "PASS|DECODED|OPPASS|Language:" || true
 
 echo "=== result ==="
 cat "$WORK/result.txt"
