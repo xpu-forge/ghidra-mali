@@ -13,9 +13,9 @@ Ghidra's sandboxed JVM environment.
 ### Input Processing (Low Risk)
 
 - **Raw binary import**: There is no public, stable container format
-  for Mali shader objects, so the loader treats input as a raw stream
-  of instruction words. No structured parsing happens at the loader
-  level; everything is bounds-checked by Ghidra's `Memory` API.
+  for Mali shader objects, so the module ships no loader and input is
+  imported with Ghidra's raw-binary loader. No structured parsing
+  happens at load time; everything is bounds-checked by Ghidra's `Memory` API.
 - **Instruction decoding**: SLEIGH-based decoding is sandboxed within
   Ghidra's framework. Unknown / unrecognised opcodes produce
   `unk_bundle` or `UNKNOWN` placeholders.
@@ -37,10 +37,10 @@ Ghidra's sandboxed JVM environment.
 
 ## Mitigations
 
-1. SLEIGH constructors that match only on validated bit patterns;
-   anything unmatched falls through to `unk_bundle` and never crashes.
-2. Java memory safety eliminates buffer overflows in the loader and
-   analyzer.
+1. SLEIGH constructors match fixed bit patterns; bytes that nothing
+   matches fall through to `unk_bundle` (or stay undecoded on Valhall)
+   rather than crashing.
+2. Java memory safety eliminates buffer overflows in the analyzer.
 3. Per-generation slaspecs are isolated — a malformed Bifrost-targeted
    binary cannot affect the Valhall decoder.
 4. Ghidra's JVM sandbox provides memory safety guarantees.

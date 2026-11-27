@@ -23,15 +23,15 @@ disassembles ARM Mali GPU shader binaries. It processes untrusted binary
 input and should be used with the same caution as any binary analysis tool.
 
 ### Input Handling
-- The loader processes container headers and section data from untrusted files
-- Malformed inputs are handled gracefully (try/catch, bounds checking)
+- The module ships no loader; shader code is imported with Ghidra's raw-binary
+  loader and decoded by SLEIGH, with memory access bounds-checked by Ghidra
 - No network access or external service calls during loading/analysis
 - All processing is local and sandboxed within Ghidra's JVM
 
 ### Supply Chain
 - Build depends only on Ghidra SDK (official Ghidra build infrastructure)
 - No external Maven/Gradle dependencies beyond the Ghidra framework
-- CI builds are reproducible from source
+- CI builds from source against a pinned Ghidra version
 
 ### SBOM
 Release artifacts include a CycloneDX SBOM and SHA256SUMS for verification.

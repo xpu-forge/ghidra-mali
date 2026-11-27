@@ -15,7 +15,7 @@ import ghidra.util.task.TaskMonitor;
  * Intentionally minimal at this stage — the Mali shader ISA is
  * proprietary across all shipping generations (Midgard, Bifrost,
  * Valhall, 5th-Gen / Immortalis) and the SLEIGH specs in
- * data/languages/ are scaffolds. As Panfrost / Panthor-derived
+ * data/languages/ are incomplete (see README.md). As Panfrost / Panthor-derived
  * encoding tables get filled in, this analyzer should grow to cover:
  *
  *   - Midgard bundle reconstruction (add/mul/ld-st/tex/branch pipes)

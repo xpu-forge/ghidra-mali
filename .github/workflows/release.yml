@@ -24,17 +24,36 @@ jobs:
 
       - name: Download Ghidra
         run: |
-          wget -q "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.0.4_build/ghidra_12.0.4_PUBLIC_20260303.zip" -O ghidra.zip
-          unzip -q ghidra.zip
-          echo "GHIDRA_INSTALL_DIR=$(pwd)/ghidra_12.0.4_PUBLIC" >> $GITHUB_ENV
+          wget -q "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.0.4_build/ghidra_12.0.4_PUBLIC_20260303.zip" -O "$RUNNER_TEMP/ghidra.zip"
+          unzip -q "$RUNNER_TEMP/ghidra.zip" -d "$RUNNER_TEMP"
+          echo "GHIDRA_INSTALL_DIR=$RUNNER_TEMP/ghidra_12.0.4_PUBLIC" >> $GITHUB_ENV
+
+      - name: Compile every SLEIGH spec
+        run: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
+
+      - name: Check every .ldefs language has its .sla
+        run: |
+          missing=0
+          for ldefs in data/languages/*.ldefs; do
+            for sla in $(grep -o 'slafile="[^"]*"' "$ldefs" | sed 's/^slafile="//; s/"$//'); do
+              if [ ! -f "data/languages/$sla" ]; then
+                echo "missing data/languages/$sla (listed in $ldefs)"
+                missing=1
+              fi
+            done
+          done
+          exit $missing
 
       - name: Build extension
         run: gradle buildExtension
 
+      - name: Generate SBOM
+        run: python3 scripts/generate_sbom.py > dist/sbom.json
+
       - name: Generate SHA256 checksums
         run: |
           cd dist
-          sha256sum *.zip > SHA256SUMS
+          sha256sum *.zip sbom.json > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create release
@@ -42,5 +61,6 @@ jobs:
         with:
           files: |
             dist/*.zip
+            dist/sbom.json
             dist/SHA256SUMS
           generate_release_notes: true

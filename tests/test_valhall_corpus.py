@@ -15,17 +15,20 @@ fidelity (registers, uniforms, immediate-LUT, FAU-special pages, source
 modifiers, swizzles, staging registers, branch offsets, instruction
 modifiers).
 
-Primary path: pyghidra. On some hosts the jpype-
-embedded JVM crashes on startup (SIGBUS in CodeHeap::allocate, unrelated to
-this module), so the pyghidra path SKIPS gracefully if the JVM cannot be
-launched -- exactly like the existing tests skip when GHIDRA_INSTALL_DIR is
-unset.
+The corpus is not shipped with this repository. Point ``MESA_DIR`` at a
+local Mesa source checkout; the test reads
+``$MESA_DIR/src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt``
+(or the older ``src/panfrost/valhall/test/assembler-cases.txt`` layout) and
+SKIPS when ``MESA_DIR`` or ``GHIDRA_INSTALL_DIR`` is unset.
 
-Authoritative fallback: a normal-JVM analyzeHeadless run of
-scripts/ValhallCorpusCheck.java (which DOES work here and reports 245/245).
-That run is reproduced by `scripts/run_valhall_corpus_headless.sh`; this
-test re-uses it when pyghidra is unavailable so the correctness gate is
-still measured rather than silently skipped.
+Primary path: a normal-JVM analyzeHeadless run of
+scripts/ValhallCorpusCheck.java, which also measures the operand-match
+metric. It is reproduced by `scripts/run_valhall_corpus_headless.sh`.
+
+Fallback: pyghidra, run in a subprocess because a jpype JVM startup crash
+(seen on some hosts as SIGBUS in CodeHeap::allocate, unrelated to this
+module) cannot be caught from Python. If neither path can run, the test
+skips.
 """
 
 import os
@@ -39,11 +42,26 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LANG_DIR = REPO_ROOT / "data" / "languages"
-CORPUS = REPO_ROOT / "tests" / "corpus" / "valhall_assembler_cases.txt"
-GHIDRA_INSTALL_DIR = Path(os.environ.get(
-    "GHIDRA_INSTALL_DIR",
-    "/path/to/ghidra_12.0.4_PUBLIC",
-))
+_CORPUS_RELPATHS = (
+    "src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt",
+    "src/panfrost/valhall/test/assembler-cases.txt",
+)
+
+
+def _find_corpus():
+    mesa = os.environ.get("MESA_DIR")
+    if not mesa:
+        return None
+    for rel in _CORPUS_RELPATHS:
+        candidate = Path(mesa) / rel
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+CORPUS = _find_corpus()
+_GHIDRA_ENV = os.environ.get("GHIDRA_INSTALL_DIR")
+GHIDRA_INSTALL_DIR = Path(_GHIDRA_ENV) if _GHIDRA_ENV else None
 LANGUAGE_ID = "Mali:LE:64:Valhall"
 # >= 80% of corpus cases must decode to the correct base mnemonic.
 GATE = 0.80
@@ -231,18 +249,22 @@ def _decode_with_headless(cases):
 # Test
 # ---------------------------------------------------------------------------
 def test_valhall_corpus_base_mnemonic_gate():
+    if GHIDRA_INSTALL_DIR is None:
+        pytest.skip("GHIDRA_INSTALL_DIR is not set")
     if not (GHIDRA_INSTALL_DIR / "support" / "sleigh").exists():
         pytest.skip(f"Ghidra not at {GHIDRA_INSTALL_DIR}")
-    if not CORPUS.exists():
-        pytest.skip(f"Corpus not found at {CORPUS}")
+    if CORPUS is None:
+        pytest.skip(
+            "Mesa Valhall assembler corpus not found; set MESA_DIR to a "
+            "local Mesa source checkout"
+        )
 
     cases = _load_corpus()
     assert cases, "corpus parsed to zero cases"
 
     # Prefer the analyzeHeadless path because it also measures the
-    # operand-string match metric (pyghidra crashes in this environment
-    # and even when it works, the pyghidra subprocess only reports the
-    # base-mnemonic decode rate, leaving operand fidelity unmeasured).
+    # operand-string match metric (the pyghidra subprocess only reports
+    # the base-mnemonic decode rate, leaving operand fidelity unmeasured).
     result = _decode_with_headless(cases)
 
     if result is None:
@@ -253,8 +275,8 @@ def test_valhall_corpus_base_mnemonic_gate():
 
     if result is None:
         pytest.skip(
-            "Neither pyghidra (jpype JVM crashes here) nor analyzeHeadless "
-            "could run; cannot measure corpus decode in this environment"
+            "Neither analyzeHeadless nor pyghidra could run; cannot "
+            "measure corpus decode in this environment"
         )
 
     passed, total, oppass = result
@@ -267,9 +289,9 @@ def test_valhall_corpus_base_mnemonic_gate():
         f"= {rate:.1%} is below the {GATE:.0%} gate"
     )
     # Operand-match gate. Only enforced when the headless analyzer (which
-    # measures it) was used. The pyghidra fast path reports oppass=0 in
-    # this environment, so we only fail when a non-zero count was
-    # reported AND it's below threshold.
+    # measures it) was used. The pyghidra fallback reports oppass=0, so
+    # we only fail when a non-zero count was reported AND it's below
+    # threshold.
     if oppass > 0 and op_rate < OPGATE:
         raise AssertionError(
             f"Valhall corpus operand-match rate {oppass}/{total} "

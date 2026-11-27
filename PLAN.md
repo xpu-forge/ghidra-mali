@@ -2,6 +2,11 @@
 
 ## Status
 
+This section records the state at the end of Phase 5. Since then the
+Valhall grammar has been replaced by a generated grammar over the real
+64-bit encoding and Gen5 extensions have been added; see README.md for
+the current state.
+
 Phase 5 M3 complete ("Phase 5 M3 (redesign): Bifrost
 ADD slot + memory with pointer-extension idiom"). All four Mali
 variants — Midgard, Bifrost, Valhall, Gen5 (Immortalis / 5th-Gen) —
@@ -15,8 +20,8 @@ Bifrost now exposes ≈170 constructors split across:
   - `mali_memory.sinc` (~21 LOAD/STORE/tile/varying/attr, M3)
   - `mali_flow.sinc` (~17 BRANCH family + JUMP, M1 + M3 extensions)
 
-M3 adopted the **SLEIGH-macro pointer-extension idiom** (Option B from
-the M3 design). The `global` address space is 8 bytes wide; Mali GPRs
+M3 adopted the **SLEIGH-macro pointer-extension idiom** (Option B, rather
+than an inline temp in every constructor). The `global` address space is 8 bytes wide; Mali GPRs
 are 4 bytes; the macros in `mali_base.sinc` (`LoadGlobal{1,2,4,8}` /
 `StoreGlobal{1,2,4,8}` / `LoadTile4` / `StoreTile4` /
 `AtomicCmpXchg4` / `AtomicAdd4`) materialise an 8-byte temp via

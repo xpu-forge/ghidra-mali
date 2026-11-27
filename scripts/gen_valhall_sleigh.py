@@ -42,7 +42,7 @@ full-constraint collisions across the 250 mnemonics), and matching the
 most-specific constructor reproduces 245/245 corpus base mnemonics.
 
 Re-run:
-    python3 scripts/gen_valhall_sleigh.py
+    MESA_DIR=/path/to/mesa python3 scripts/gen_valhall_sleigh.py
 which rewrites data/languages/mali_valhall.sinc in place.
 
 SPDX note: the Mesa ISA model imported here is MIT-licensed
@@ -55,10 +55,16 @@ import sys
 # ---------------------------------------------------------------------------
 # Locate Mesa's Valhall backend and import its authoritative parser.
 # ---------------------------------------------------------------------------
-MESA_VALHALL = os.environ.get(
-    "MESA_VALHALL_DIR",
-    "/path/to/mesa/src/panfrost/compiler/bifrost/valhall",
-)
+MESA_VALHALL = os.environ.get("MESA_VALHALL_DIR")
+if not MESA_VALHALL and os.environ.get("MESA_DIR"):
+    MESA_VALHALL = os.path.join(
+        os.environ["MESA_DIR"], "src", "panfrost", "compiler", "bifrost", "valhall"
+    )
+if not MESA_VALHALL or not os.path.isfile(os.path.join(MESA_VALHALL, "ISA.xml")):
+    sys.exit(
+        "error: set MESA_DIR to a local Mesa source checkout (or MESA_VALHALL_DIR "
+        "to its src/panfrost/compiler/bifrost/valhall directory)"
+    )
 ISA_XML = os.path.join(MESA_VALHALL, "ISA.xml")
 
 if MESA_VALHALL not in sys.path:

@@ -2,17 +2,22 @@
 
 ## Dependencies
 
-| Component | Version | Source | Verification |
-|-----------|---------|--------|-------------|
-| Ghidra SDK | 12.0.4 | NSA GitHub releases | SHA256 checksum |
-| Java | 21+ | Eclipse Temurin | GPG signed |
-| Gradle | 8.5+ | gradle.org | SHA256 checksum |
+| Component | Version | Source | How CI obtains it |
+|-----------|---------|--------|-------------------|
+| Ghidra SDK | 12.0.4 | NSA GitHub releases | Fixed release URL; the download is not checksum-verified |
+| Java | 21 | Eclipse Temurin | `actions/setup-java` |
+| Gradle | 8.5+ | gradle.org | Provided by the runner image |
 
 ## Build Process
 
-1. Source code is hosted on GitHub with branch protection.
-2. CI builds use GitHub Actions with pinned action versions.
-3. Release artifacts include SHA256SUMS and a CycloneDX SBOM.
+1. Source code is hosted on GitHub.
+2. CI builds use GitHub Actions. Actions are referenced by release tag
+   (for example `actions/checkout@v4`, `aquasecurity/trivy-action@v0.36.0`),
+   not by commit SHA.
+3. The release workflow compiles every `.slaspec`, fails if a language in
+   `mali.ldefs` has no `.sla`, and publishes the extension ZIP with a
+   CycloneDX SBOM (`sbom.json`) and SHA256SUMS. Releases are not signed or
+   attested.
 4. No external Maven/Gradle dependencies beyond the Ghidra framework.
 
 ## Verification

@@ -6,15 +6,15 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-GHIDRA_INSTALL_DIR = Path(os.environ.get(
-    "GHIDRA_INSTALL_DIR",
-    "/path/to/ghidra_12.0.4_PUBLIC",
-))
+_GHIDRA_ENV = os.environ.get("GHIDRA_INSTALL_DIR")
+GHIDRA_INSTALL_DIR = Path(_GHIDRA_ENV) if _GHIDRA_ENV else None
 CORPUS_DIR = REPO_ROOT / "tests" / "corpus"
 
 
 @pytest.fixture(scope="session")
 def ghidra_install_dir():
+    if GHIDRA_INSTALL_DIR is None:
+        pytest.skip("GHIDRA_INSTALL_DIR is not set")
     if not (GHIDRA_INSTALL_DIR / "support" / "sleigh").exists():
         pytest.skip(f"Ghidra not at {GHIDRA_INSTALL_DIR}")
     return GHIDRA_INSTALL_DIR

@@ -18,3 +18,25 @@ jar {
         )
     }
 }
+
+// Ship only what an installed extension needs. Everything else in the
+// checkout (tests, docs, CI config, dev scripts) stays out of the zip.
+// The Java scripts under scripts/ are run from a checkout with -scriptPath;
+// an installed extension does not load them.
+def extensionTopLevel = [
+    'data', 'lib', 'extension.properties', 'Module.manifest',
+    'LICENSE', 'README.md', 'PROVENANCE.md',
+]
+
+buildExtension {
+    exclude { FileTreeElement element ->
+        def root = project.projectDir.canonicalFile.toPath()
+        def path = element.file.canonicalFile.toPath()
+        if (!path.startsWith(root) || path == root) {
+            return false
+        }
+        def top = root.relativize(path).getName(0).toString()
+        // build/ holds the jar and source zip that Ghidra's own specs add.
+        return top != 'build' && !(top in extensionTopLevel)
+    }
+}

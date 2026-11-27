@@ -7,7 +7,7 @@
 | V-222400 | Application must not contain embedded authentication data | PASS | No credentials or tokens in source |
 | V-222401 | Application must not store sensitive data in plaintext | PASS | No sensitive data handled |
 | V-222403 | Application must use approved cryptographic modules | N/A | No cryptography used |
-| V-222425 | Application must validate input | PASS | Loader is bounds-checked via Ghidra Memory API |
+| V-222425 | Application must validate input | PASS | No custom loader; raw-binary import and decoding go through Ghidra's bounds-checked Memory API |
 | V-222430 | Application must not be subject to input handling vulnerabilities | PASS | Java memory safety, no buffer overflows |
 | V-222550 | Application must generate audit records | N/A | Ghidra provides audit logging |
 | V-222596 | Application must protect from command injection | PASS | No shell command execution |

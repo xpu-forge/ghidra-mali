@@ -6,12 +6,35 @@
 # This is the working validation path in environments where pyghidra's
 # jpype-embedded JVM crashes on startup (SIGBUS in CodeHeap::allocate).
 #
-# Usage: GHIDRA_INSTALL_DIR=/path/to/ghidra scripts/run_valhall_corpus_headless.sh
+# The corpus is not shipped with this repository; MESA_DIR must point at a
+# local Mesa source checkout.
+#
+# Usage: GHIDRA_INSTALL_DIR=/path/to/ghidra MESA_DIR=/path/to/mesa \
+#            scripts/run_valhall_corpus_headless.sh
 set -euo pipefail
 
-GHIDRA="${GHIDRA_INSTALL_DIR:-/path/to/ghidra_12.0.4_PUBLIC}"
+if [ -z "${GHIDRA_INSTALL_DIR:-}" ]; then
+    echo "error: GHIDRA_INSTALL_DIR is not set" >&2
+    exit 2
+fi
+if [ -z "${MESA_DIR:-}" ]; then
+    echo "error: MESA_DIR is not set (point it at a local Mesa source checkout)" >&2
+    exit 2
+fi
+GHIDRA="$GHIDRA_INSTALL_DIR"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-CORPUS="$REPO/tests/corpus/valhall_assembler_cases.txt"
+CORPUS=""
+for rel in src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt \
+           src/panfrost/valhall/test/assembler-cases.txt; do
+    if [ -f "$MESA_DIR/$rel" ]; then
+        CORPUS="$MESA_DIR/$rel"
+        break
+    fi
+done
+if [ -z "$CORPUS" ]; then
+    echo "error: Valhall assembler-cases.txt not found under $MESA_DIR" >&2
+    exit 2
+fi
 
 # Make the module discoverable as a Ghidra extension (idempotent symlink).
 EXT="$GHIDRA/Ghidra/Extensions/ghidra-mali"

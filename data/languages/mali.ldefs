@@ -6,10 +6,11 @@
 
     The Mali shader ISA is proprietary across every generation. Public
     knowledge of the encoding comes almost entirely from the Panfrost
-    (Mesa) and Panthor (Linux DRM) reverse-engineering projects. The
-    SLEIGH instruction tables for each variant below are scaffolds
-    (see data/languages/mali_*.slaspec) and emit only placeholder
-    unk_bundle constructors.
+    (Mesa) and Panthor (Linux DRM) reverse-engineering projects.
+    Valhall (and the Valhall part of Gen5) decodes the real 64-bit
+    encoding; Bifrost uses a synthetic 32-bit token; the Gen5
+    extensions are SPECULATIVE; Midgard is a scaffold. See README.md
+    and data/languages/mali_*.slaspec.
 
     Endianness and word size are set to little-endian 64-bit to match
     the host AArch64 context Mali ships in; the actual shader
