@@ -25,7 +25,7 @@ jar {
 // an installed extension does not load them.
 def extensionTopLevel = [
     'data', 'lib', 'extension.properties', 'Module.manifest',
-    'LICENSE', 'README.md', 'PROVENANCE.md',
+    'LICENSE', 'README.md', 'PROVENANCE.md', 'NOTICE.md',
 ]
 
 buildExtension {
