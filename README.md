@@ -20,8 +20,9 @@ rest of the Panfrost team.
   `tests/test_valhall_corpus.py` gates it against Mesa's Valhall
   assembler test corpus (245 cases; base mnemonic and full operand
   string must each match on at least 80%; a run against Ghidra 12.0.4
-  matched 245/245 on both). The corpus is not shipped here; the test
-  needs `MESA_DIR` (see DEVELOPMENT.md).
+  and Mesa commit `17f1a2c18459` matched 245/245 on both). Later Mesa
+  revisions add cases that have not been run here. The corpus is not
+  shipped here; the test needs `MESA_DIR` (see DEVELOPMENT.md).
 - **Bifrost** — about 170 constructors (FMA slot, ADD slot, memory,
   branch) with mnemonics from Mesa's `bi_opcodes.h.in`, decoded through
   a synthetic 32-bit token. The bit layout is **not** the on-the-wire
@@ -151,7 +152,7 @@ This should report "4 languages successfully compiled".
    UNVALIDATED- once bit layout is confirmed).
 5. Recompile: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
 6. Run DumpUnknown.java headless to confirm the UNKNOWN count dropped.
-7. Add the binary to tests/corpus/ for regression.
+7. Add a regression test for the binary under tests/.
 ```
 
 ## How to contribute a generation

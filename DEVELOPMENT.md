@@ -48,7 +48,7 @@ data/languages/
    citation key away from UNVALIDATED- once bit layout is confirmed).
 5. Recompile: $GHIDRA_INSTALL_DIR/support/sleigh -a data/languages
 6. Run DumpUnknown.java headless to confirm the UNKNOWN count dropped.
-7. Add the binary to tests/corpus/ for regression.
+7. Add a regression test for the binary under tests/.
 ```
 
 Set `GHIDRA_INSTALL_DIR` to your Ghidra install (for example
@@ -69,6 +69,11 @@ python3 -m pytest tests/test_valhall_corpus.py -v
 # or, without pytest:
 scripts/run_valhall_corpus_headless.sh
 ```
+
+The 245/245 result in the README was measured against Mesa commit
+`17f1a2c18459fc1097be7955c1f155d5082db6d1`
+(`git -C "$MESA_DIR" checkout 17f1a2c18459`); later Mesa revisions add
+cases that have not been run here.
 
 `tests/test_valhall_corpus.py` skips when `MESA_DIR` or
 `GHIDRA_INSTALL_DIR` is unset. The headless run symlinks the repository

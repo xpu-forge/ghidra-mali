@@ -19,7 +19,8 @@ The corpus is not shipped with this repository. Point ``MESA_DIR`` at a
 local Mesa source checkout; the test reads
 ``$MESA_DIR/src/panfrost/compiler/bifrost/valhall/test/assembler-cases.txt``
 (or the older ``src/panfrost/valhall/test/assembler-cases.txt`` layout) and
-SKIPS when ``MESA_DIR`` or ``GHIDRA_INSTALL_DIR`` is unset.
+SKIPS when ``MESA_DIR`` or ``GHIDRA_INSTALL_DIR`` is unset. The 245/245 figure was
+measured against Mesa commit ``17f1a2c18459``; later Mesa revisions add cases.
 
 Primary path: a normal-JVM analyzeHeadless run of
 scripts/ValhallCorpusCheck.java, which also measures the operand-match

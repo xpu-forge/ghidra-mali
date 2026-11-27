@@ -11,9 +11,9 @@
 ## Build Process
 
 1. Source code is hosted on GitHub.
-2. CI builds use GitHub Actions. Actions are referenced by release tag
-   (for example `actions/checkout@v4`, `aquasecurity/trivy-action@v0.36.0`),
-   not by commit SHA.
+2. CI builds use GitHub Actions. Every action is pinned by commit SHA, with
+   its release tag in a comment (for example
+   `aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0`).
 3. The release workflow compiles every `.slaspec`, fails if a language in
    `mali.ldefs` has no `.sla`, and publishes the extension ZIP with a
    CycloneDX SBOM (`sbom.json`) and SHA256SUMS. Releases are not signed or
