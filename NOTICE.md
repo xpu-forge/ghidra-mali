@@ -2,13 +2,14 @@
 
 This repository references material from
 [Mesa](https://gitlab.freedesktop.org/mesa/mesa)'s Panfrost compiler
-(`src/panfrost/compiler/bifrost/`, including the Valhall and Bifrost
-`ISA.xml` files and their test cases). Those files carry the following
-copyright lines and are distributed under the MIT licence, reproduced below
-from Mesa's `licenses/MIT` (Mesa commit
-`17f1a2c18459fc1097be7955c1f155d5082db6d1`).
+(`src/panfrost/compiler/bifrost/`: the Bifrost and Valhall `ISA.xml` files,
+`bi_opcodes.h.py`, `valhall/va_compiler.h` and the Valhall assembler test
+cases). Those files carry the following copyright lines and are
+distributed under the MIT licence, reproduced below from Mesa's
+`licenses/MIT` (Mesa commit `17f1a2c18459fc1097be7955c1f155d5082db6d1`).
 
 ```
+Copyright (C) 2020 Collabora Ltd.
 Copyright (C) 2020 Collabora, Ltd.
 Copyright (C) 2021 Collabora Ltd.
 Copyright (C) 2026 Arm Ltd.

@@ -24,7 +24,7 @@ Ghidra's sandboxed JVM environment.
 
 - **No external dependencies**: Build depends only on the Ghidra SDK.
 - **No network access**: The module operates entirely offline.
-- **Reproducible builds**: CI builds from source against a pinned
+- **Pinned toolchain**: CI builds from source against a pinned
   Ghidra version (12.0.4).
 - **SBOM provided**: A CycloneDX SBOM and SHA256SUMS are included in
   release artifacts.
